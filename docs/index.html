@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>作業系統複習：主題選單</title>
+<meta name="description" content="作業系統複習筆記：可以動手操作的模擬、C 程式和 Linux 6.6 核心對照。">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600;700&family=Noto+Sans+TC:wght@400;500;700;900&display=swap">
+<style>
+/* 共用的顏色、間距沿用 ch08-deadlock；主色用公路指示牌的綠色 */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#15171b);--soft:light-dark(#f1f2f3,#1e2126);--ink:light-dark(#16181c,#eceef0);--dim:light-dark(#565c64,#a9b0b9);--line:light-dark(#cfd3d8,#3b4048);--field:light-dark(#00694b,#0a4836);--go:light-dark(#00694b,#55d6a9);--t1:light-dark(#1257e0,#86b4ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 Barlow,"Noto Sans TC",sans-serif;overflow-x:clip}
+.band{padding:clamp(32px,5vw,64px) max(16px,calc((100% - 1160px)/2),4vw)}
+h1,h2{line-height:1.15;margin:0;font-weight:900}h1{font-size:clamp(34px,6vw,52px)}h2{font-size:22px;line-height:1.4}
+p{margin:0 0 12px;max-width:44em}a{color:inherit;text-underline-offset:3px}
+:focus-visible{outline:3px solid var(--t1);outline-offset:2px}
+
+.hero{background:var(--field);color:#fff;padding-top:clamp(22px,3.5vw,44px)}.hero>p{font-size:18px;max-width:40em;margin-top:12px}
+.panel{background:var(--bg);color:var(--ink);border-radius:10px;padding:clamp(14px,2vw,24px);margin-top:20px}
+.panel p{margin:0}.count{font-size:20px;font-weight:700}.count b{font-size:40px;line-height:1.2}
+.bar{display:flex;gap:clamp(7px,1.2vw,14px);margin:10px 0 14px}.bar span{display:flex;gap:3px}
+.bar i{flex:1;height:26px;border-radius:3px;background:var(--line)}.bar i.done{background:var(--go)}
+
+.group{display:grid;grid-template-columns:230px 1fr;gap:8px 32px;padding-block:28px;border-top:1px solid var(--line)}
+.group:first-child{border-top:0;padding-top:0}.group:last-child{padding-bottom:0}
+.group p{color:var(--dim);margin:0}.group ul{list-style:none;margin:0;padding:0}
+.item{display:grid;grid-template-columns:1fr 10.5em 4em;gap:2px 16px;align-items:baseline;padding:10px 12px;min-height:48px;border-radius:6px;color:var(--dim)}
+.item span:last-child{text-align:end}.item .ref,.item span:last-child{font-size:14px}
+a.item{background:var(--soft);color:var(--ink);font-weight:700;text-decoration:none}a.item .t{text-decoration:underline}a.item span:last-child{color:var(--go)}
+a.item:hover{box-shadow:inset 0 0 0 1.5px var(--go)}
+@media(max-width:760px){.group{grid-template-columns:1fr}.group>div{display:flex;justify-content:space-between;align-items:baseline;padding-inline:12px}.item{grid-template-columns:1fr auto}.item .ref{grid-row:2}}
+footer{background:var(--field);color:#fff}footer p:last-child{margin:0}
+</style>
+</head>
+<body>
+
+<header class="band hero">
+  <h1>作業系統複習</h1>
+  <p>每個主題先動手操作，再讀觀念、寫 C，最後對照 Linux 6.6 的原始碼。</p>
+  <div class="panel">
+    <p class="count" id="count"></p>
+    <div class="bar" id="bar" aria-hidden="true"></div>
+    <p id="next"></p>
+  </div>
+</header>
+
+<main class="band" id="list"><p>選單讀不到資料。請確認 <code>topics.js</code> 和這一頁放在同一個資料夾，而且瀏覽器允許執行 JavaScript。</p></main>
+
+<footer class="band">
+  <p>節號依 Silberschatz、Galvin、Gagne，<i>Operating System Concepts</i> 第 10 版。說明是重新撰寫的，圖也重新繪製。</p>
+  <p>主題安排參考 <a href="https://www.mropengate.com/">Mr. Opengate</a>。核心原始碼依據 <a href="https://github.com/torvalds/linux/tree/v6.6">Linux v6.6</a>。</p>
+</footer>
+
+<script src="topics.js"></script>
+<script>
+{
+const $=i=>document.getElementById(i),all=TOPICS.flatMap(g=>g.topics),done=all.filter(t=>t.done).length,next=all.find(t=>!t.done);
+$('count').innerHTML=`已完成 <b>${done}</b> / ${all.length} 個主題`;
+$('bar').innerHTML=TOPICS.map(g=>`<span style="flex:${g.topics.length}">${g.topics.map(t=>`<i class="${t.done?'done':''}"></i>`).join('')}</span>`).join('');
+$('next').innerHTML=next?`下一個：${next.title}`:'全部完成。';
+const item=t=>{const c=`<span class="t">${t.title}</span><span class="ref">${t.ref}</span><span>${t.done?'完成':'未開始'}</span>`;return t.done?`<a class="item" href="${t.slug}/index.html">${c}</a>`:`<div class="item">${c}</div>`};
+$('list').innerHTML=TOPICS.map(g=>`<section class="group"><div><h2>${g.group}</h2><p>完成 ${g.topics.filter(t=>t.done).length} / ${g.topics.length}</p></div><ul>${g.topics.map(t=>`<li>${item(t)}</li>`).join('')}</ul></section>`).join('');
+}
+</script>
+</body>
+</html>

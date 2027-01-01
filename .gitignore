@@ -1,0 +1,15 @@
+# 課本有版權，repo 是公開的，絕對不能上傳
+*.pdf
+textbook/*
+!textbook/README.txt
+# 暫存與編譯產物
+.shots/
+.venv/
+examples/**/build/
+*.o
+*.ko
+*.mod
+*.mod.c
+.*.cmd
+Module.symvers
+modules.order

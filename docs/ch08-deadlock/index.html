@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>作業系統複習：死結</title>
+<meta name="claude:search" content="Interactive study page in Traditional Chinese for the deadlocks chapter of an operating systems course. The reader steps two threads by hand, edits a resource-allocation graph, runs the banker's and detection algorithms, reads tested C programs and a Linux kernel module, and takes a quiz. Red stop-sign look with road-sign lettering. Also: OS deadlock simulator, banker's algorithm calculator, spinlock interrupt demo.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600;700&family=JetBrains+Mono:wght@400;600&family=Noto+Sans+TC:wght@400;500;700;900&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#15171b);--soft:light-dark(#f1f2f3,#1e2126);--ink:light-dark(#16181c,#eceef0);--dim:light-dark(#565c64,#a9b0b9);--line:light-dark(#cfd3d8,#3b4048);--stop:light-dark(#c8102e,#ff6b7d);--field:light-dark(#c8102e,#8a0f24);--t1:light-dark(#1257e0,#86b4ff);--t2:light-dark(#00776a,#52d3bf);--warn:light-dark(#ffc933,#8a6400);--stopbg:light-dark(#fde3e6,#4a1620)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}html{scroll-padding-top:64px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 Barlow,"Noto Sans TC",sans-serif;overflow-x:clip}
+.band{padding:clamp(32px,5vw,64px) max(16px,calc((100% - 1160px)/2),4vw);background:var(--bg);color:var(--ink)}.soft{background:var(--soft)}.night{color-scheme:dark;background:#15171b}
+h1,h2,h3{line-height:1.15;margin:0;font-weight:900}h1{font-size:clamp(34px,6vw,52px)}h2{font-size:clamp(26px,4vw,36px);margin-bottom:10px}h3{font-size:19px;line-height:1.4;margin:26px 0 6px}
+p{margin:0 0 12px;max-width:44em}.src{color:var(--dim);font-size:14px}a{color:inherit;text-underline-offset:3px}
+pre,code,.mono{font-family:"JetBrains Mono",Consolas,monospace}code{font-size:.92em;overflow-wrap:anywhere}pre{margin:0;font-size:13.5px;line-height:1.6}pre,.scroll{overflow-x:auto}
+button,input,select{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:6px;min-height:44px;padding:6px 14px}
+button{cursor:pointer;font-weight:700}button:hover:not(:disabled){border-color:var(--ink)}button:disabled{opacity:.42;cursor:default}button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+:focus-visible{outline:3px solid var(--t1);outline-offset:2px}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0}
+.say{background:var(--soft);padding:12px 16px;border-radius:6px;min-height:54px;margin:12px 0}.soft .say,.soft .note{background:var(--bg)}.say.bad{background:var(--stopbg)}.say.warn{background:var(--warn);color:light-dark(#16181c,#fff)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:28px;align-items:start}
+.note{background:var(--soft);padding:14px 18px;border-radius:6px;margin:16px 0}.note p:last-child{margin:0}
+table{border-collapse:collapse;width:100%}th,td{text-align:start;vertical-align:top;padding:10px 12px 10px 0;border-bottom:1px solid var(--line)}th{font-weight:700}
+input[type=range]{padding:0;vertical-align:middle;accent-color:var(--t1)}svg{display:block;width:100%;height:auto}svg text{font-family:Barlow,"Noto Sans TC",sans-serif;font-weight:700}
+@media(max-width:600px){.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:6em}.stack td::before{content:attr(data-l);float:inline-start;width:5.6em;margin-inline-start:-6em;color:var(--dim)}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.hero{background:var(--field);color:#fff;padding-top:clamp(22px,3.5vw,44px)}.hero>p{font-size:18px;max-width:40em}
+.panel{background:var(--bg);color:var(--ink);border-radius:10px;padding:clamp(12px,2vw,24px);margin-top:20px}
+.sim{display:grid;grid-template-columns:1fr 1fr 1.5fr;gap:18px;align-items:center}
+.lane h3{margin:0 0 6px}.lane ol{list-style:none;margin:0 0 10px;padding:0;font:600 14px/1.3 "JetBrains Mono",monospace}
+.lane li{padding:7px 8px;border-radius:4px;color:var(--dim)}.lane li.did{color:var(--ink)}.lane li.now{background:var(--c);color:var(--bg)}.lane li.stuck{background:var(--stop);color:var(--bg)}
+.lane button{width:100%;border-color:var(--c);padding-inline:6px}
+@media(max-width:640px){.sim{grid-template-columns:1fr 1fr;gap:12px}.sim figure{grid-column:1/-1;max-width:330px;margin-inline:auto!important;width:100%}.lane ol{font-size:13px}}
+</style>
+<header class="band hero" id="top">
+  <a href="../index.html" style="display:inline-block;padding:9px 0;margin-bottom:6px;font-weight:700">← 主題選單</a>
+  <h1>死結 Deadlock</h1>
+  <p style="margin-top:12px">兩條執行緒、兩把鎖。你來當排程器，決定下一行輪到誰執行，看看能不能讓它們都做完。</p>
+  <div class="panel">
+    <div class="row" id="simModes" style="margin-top:0"></div>
+    <div class="sim">
+      <div class="lane" style="--c:var(--t1)"><h3 style="color:var(--t1)">執行緒 T1</h3><ol id="c1"></ol><button id="s1">T1 執行一行</button></div>
+      <div class="lane" style="--c:var(--t2)"><h3 style="color:var(--t2)">執行緒 T2</h3><ol id="c2"></ol><button id="s2">T2 執行一行</button></div>
+      <figure style="margin:0"><svg id="simG" viewBox="0 0 310 300" role="img" aria-label="目前的資源配置圖"></svg></figure>
+    </div>
+    <div class="say" id="simSay" aria-live="polite"></div>
+    <div class="row" style="margin-bottom:0"><button id="sBoth">兩邊各走一行</button><button id="sUndo">上一步</button><button id="sReset">從頭開始</button><button id="sMany">隨機排程 1000 次</button></div>
+    <p class="src" style="margin:10px 0 0"><code>lock()</code> 是 <code>pthread_mutex_lock()</code> 的簡寫。箭頭「鎖 → 執行緒」是持有，「執行緒 → 鎖」是等待。</p>
+  </div>
+</header>
+
+<style>
+nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}nav div{display:flex;gap:4px;padding:4px max(12px,calc((100% - 1160px)/2));overflow-x:auto}
+nav a:first-child{margin-inline-start:-7px}nav a{flex:none;padding:9px 11px;text-decoration:none;font-weight:700;font-size:15px}nav a:hover{text-decoration:underline}
+</style>
+<nav aria-label="本章段落"><div>
+<a href="#conditions">四個條件</a><a href="#graph">資源配置圖</a><a href="#prevent">預防</a><a href="#avoid">避免</a><a href="#banker">銀行家演算法</a><a href="#detect">偵測與復原</a><a href="#c-code">自己寫 C</a><a href="#kernel">Linux 核心</a><a href="#quiz">測驗</a>
+</div></nav>
+
+<section class="band" id="conditions">
+  <h2>四個條件同時成立，才會死結</h2>
+  <p>死結的定義是：一組執行緒裡，每一條都在等「只有組內另一條才能做的事」，所以誰也動不了。下面的十字路口把路面切成四格，每台車占著一格，又等著前面那一格。</p>
+  <div class="two">
+    <svg id="road" viewBox="0 0 420 420" role="img" aria-label="四台車在十字路口互相卡住"></svg>
+    <div>
+      <p><b>拿掉其中一個條件，看車子怎麼散開：</b></p>
+      <div id="roadBtns" style="display:grid;gap:8px"></div>
+      <div class="say" id="roadSay" aria-live="polite"></div>
+    </div>
+  </div>
+  <div class="note"><p><b>是「必要」還是「充要」？</b>參考的部落格筆記寫成充要條件。原文書的說法是：四個條件都必須成立，死結才會發生，也就是必要條件。只有在<b>每種資源都只有一個</b>時，「圖上有環」才等於「有死結」，下一段可以親手驗證。</p></div>
+  <h3>死結、活結、飢餓差在哪裡</h3>
+  <table class="stack"><thead><tr><th>狀況</th><th>執行緒在做什麼</th><th>影響範圍</th><th>常見解法</th></tr></thead><tbody>
+  <tr><td><b>死結</b> deadlock</td><td>睡著等待，永遠不會被叫醒</td><td>環裡的每一條都停住，手上的資源也跟著閒置</td><td>固定拿鎖順序，或偵測後復原</td></tr>
+  <tr><td><b>活結</b> livelock</td><td>一直在跑，重試、失敗、再重試</td><td>牽涉的執行緒都沒有進度，CPU 卻很忙</td><td>重試前隨機等一段時間（乙太網路碰撞也這樣處理）</td></tr>
+  <tr><td><b>飢餓</b> starvation</td><td>可以執行，但資源一直被別人拿走</td><td>只有少數幾條，其他照常前進</td><td>公平排隊，或等越久優先權越高（aging）</td></tr>
+  </tbody></table>
+  <p class="src" style="margin-top:12px">原文書 §8.1–8.3.1，p.318–323。想看活結，把最上面的模擬器切到 trylock，連按「兩邊各走一行」。</p>
+</section>
+
+<style>
+.gwrap{display:grid;grid-template-columns:1.5fr 1fr;gap:28px;align-items:start}@media(max-width:760px){.gwrap{grid-template-columns:1fr}}
+#rag{background:var(--bg);border-radius:8px;max-height:460px}#rag g[tabindex]{cursor:pointer}#rag path,#rag polygon{pointer-events:none}
+</style>
+<section class="band soft" id="graph">
+  <h2>資源配置圖：有環不一定死結</h2>
+  <p>圓形是執行緒，方塊是資源種類，方塊裡的點是這種資源有幾個。<b>點一個節點，再點另一個</b>，就能加上或移除箭頭。</p>
+  <div class="row" id="ragPre"></div>
+  <div class="gwrap">
+    <svg id="rag" viewBox="24 20 510 370" role="group" aria-label="可編輯的資源配置圖"></svg>
+    <div>
+      <div class="say" id="ragSay" aria-live="polite" style="margin-top:0"></div>
+      <div class="row"><button id="ragStep">讓一條能做完的執行緒做完</button><button id="ragWait" aria-pressed="false">收合成等待圖</button><button id="ragReset">還原</button></div>
+      <p><b>判斷規則</b></p>
+      <ul style="margin:0;padding-inline-start:1.2em">
+        <li>沒有環：一定沒有死結。</li>
+        <li>有環，而且環上每種資源都只有一個：一定死結。</li>
+        <li>有環，但資源有好幾個：不一定，要看環外有沒有人會歸還。</li>
+      </ul>
+    </div>
+  </div>
+  <p style="margin-top:16px"><b>等待圖</b>（wait-for graph）把資源節點拿掉：T1 等 R、R 在 T2 手上，就直接畫成 T1 → T2。系統定期在等待圖上找環，成本是 O(n²)，n 是節點數。它只適用於每種資源都只有一個的情況。</p>
+  <p class="src">原文書 §8.3.2、§8.7.1，p.323–326、337–338。四組資料取自圖 8.4、8.5、8.6、8.11，圖面重新繪製。</p>
+</section>
+
+<section class="band" id="prevent">
+  <h2>預防：實務上只有「固定順序」好用</h2>
+  <p>處理死結有三條路：<b>預防或避免</b>，讓它不可能發生；<b>偵測後復原</b>，資料庫常用；<b>假裝沒這回事</b>，Linux 和 Windows 都選這條，把責任交給寫程式的人。預防的做法是挑一個必要條件，讓它永遠不成立。</p>
+  <table class="stack"><thead><tr><th>打破哪個</th><th>怎麼做</th><th>代價</th><th>實務上</th></tr></thead><tbody>
+  <tr><td><b>互斥</b></td><td>改用可共享的資源，例如唯讀檔案</td><td>鎖天生就不能共享</td><td>大多做不到</td></tr>
+  <tr><td><b>持有並等待</b></td><td>一次要齊；或要新的之前，先放掉手上全部</td><td>資源閒置、可能飢餓</td><td>少用</td></tr>
+  <tr><td><b>不可搶奪</b></td><td>等不到就把手上的也收回，之後一起重拿</td><td>狀態要能保存和還原</td><td>適合 CPU 暫存器、資料庫交易，不適合一般的鎖</td></tr>
+  <tr><td><b>循環等待</b></td><td>把所有鎖編號，只能由小到大拿</td><td>每個人都得遵守，鎖多時難維護</td><td><b>最常用</b></td></tr>
+  </tbody></table>
+  <div class="two" style="margin-top:20px"><div>
+  <h3 style="margin-top:0">為什麼編號就不會有環</h3>
+  <p>假設有環：每條執行緒都拿著 R<sub>i</sub>，又在要編號更大的 R<sub>i+1</sub>。繞一圈回到起點會得到</p>
+  <p class="mono" style="font-size:15px">F(R₀) &lt; F(R₁) &lt; … &lt; F(Rₙ) &lt; F(R₀)</p>
+  <p>自己小於自己，矛盾，所以環不可能存在。</p></div><div>
+  <h3 style="margin-top:0">容易漏掉的陷阱</h3>
+  <p>轉帳函式 <code>transfer(from, to)</code> 每次都「先鎖 from、再鎖 to」，看起來順序固定。但一條執行緒從甲轉到乙，另一條從乙轉到甲，實際順序就相反了。</p>
+  <p>解法是比較兩把鎖本身，例如永遠先鎖<b>記憶體位址小</b>的那把。<a href="#c-code">C 程式 transfer.c</a> 就是這樣寫的。</p></div></div>
+  <p class="src">原文書 §8.4–8.5，p.326–330。</p>
+</section>
+
+<section class="band soft" id="avoid">
+  <h2>避免：資源明明空著，也可能不給</h2>
+  <p>避免法要求執行緒<b>事先說好最多會用多少</b>。系統每次分配前先檢查：給了之後，還找得到一個讓大家都做完的順序嗎？找得到叫安全狀態，找不到就讓它等。</p>
+  <div class="two">
+    <svg id="prog" viewBox="0 0 440 440" role="img" aria-label="兩條執行緒的進度圖"></svg>
+    <div>
+      <p>這張圖是最上面那個程式的所有可能狀態。往右一格是 T1 執行一行，往上一格是 T2 執行一行，目標是走到右上角。</p>
+      <div class="row"><button id="pR" style="border-color:var(--t1)">T1 走一行（往右）</button><button id="pU" style="border-color:var(--t2)">T2 走一行（往上）</button><button id="pReset">回到起點</button></div>
+      <div class="row"><button id="pAvoid" aria-pressed="false">開啟避免機制</button></div>
+      <div class="say" id="pSay" aria-live="polite"></div>
+      <p><b>不安全不等於死結。</b>黃色格子裡兩條執行緒都還能動，只是不管怎麼走，最後都會進到紅色格子。避免機制擋的是「踏進黃色」的那一步。</p>
+    </div>
+  </div>
+  <p style="margin-top:14px">每種資源只有一個時，可以直接在資源配置圖上做：先用虛線畫出每條執行緒<b>將來可能要</b>的資源（claim edge），把請求變成持有後如果出現環，就不給。資源有好幾個時，要用下面的銀行家演算法。</p>
+  <p class="src">原文書 §8.6.1–8.6.2，p.330–334。</p>
+</section>
+
+<style>
+.mx{font-size:16px}.mx th,.mx td{padding:5px 8px 5px 0;vertical-align:middle;white-space:nowrap}.mx input{width:calc(var(--m)*1.25em + 26px);padding:4px 8px;font-family:"JetBrains Mono",monospace}.mx tr.fin td{background:var(--soft)}.soft .mx tr.fin td{background:var(--bg)}.mx tr.left td{background:var(--stopbg)}
+.mx button{min-width:76px;padding-inline:10px}.mx .mono{font-size:16px}.log{margin:0;padding-inline-start:1.4em}.log li{margin-bottom:4px}
+@media(max-width:600px){.mx{font-size:14px}.mx input{font-size:16px;width:calc(var(--m)*1.12em + 14px);padding:4px 3px}.mx th,.mx td{padding-right:5px}.mx button{min-width:52px;padding-inline:6px;font-size:14px}.mx .mono{font-size:14px}}
+</style>
+<section class="band" id="banker">
+  <h2>銀行家演算法：先假裝給，再檢查安不安全</h2>
+  <p>四張表：<b>Available</b> 還剩多少、<b>Max</b> 最多要多少、<b>Allocation</b> 已拿多少，以及 <b>Need = Max − Allocation</b>。每格依序是資源 A、B、C 的數量，可以直接改數字。</p>
+  <div class="row" id="bPre"></div>
+  <div id="bBox"></div>
+  <h3>送出一個請求</h3>
+  <p>依序檢查三關：Request ≤ Need、Request ≤ Available、假裝給了之後仍然安全。三關都過才真的分配。</p>
+  <div class="row"><label>執行緒 <select id="rqT"></select></label><label>Request <input id="rqV" class="mono" style="width:7.5em" inputmode="numeric" autocomplete="off"></label><button id="rqGo">送出請求</button></div>
+  <div class="row" id="rqPre"></div>
+  <div class="say" id="rqSay" aria-live="polite"></div>
+  <h3>只有一種資源時的速算</h3>
+  <p>共有 m 個相同資源、n 條執行緒，每條最多要 k 個。最壞的情況是每條都拿了 k − 1 個，全都只差一個。只要這時還剩至少一個，就一定有人能做完：</p>
+  <p class="mono" style="font-size:18px;font-weight:600">m ≥ n × (k − 1) + 1</p>
+  <div class="row"><label>m <input type="range" id="fm" min="1" max="20" value="6"></label><label>n <input type="range" id="fn" min="2" max="6" value="3"></label><label>k <input type="range" id="fk" min="1" max="6" value="3"></label></div>
+  <div class="say" id="fSay" aria-live="polite"></div>
+  <p class="src">原文書 §8.6.3，p.333–337；安全演算法的成本是 m × n²。例題數字取自書上例題、練習 8.3 與 8.9(a)。</p>
+</section>
+
+<section class="band soft" id="detect">
+  <h2>偵測：看「現在卡在等什麼」，不看最大需求</h2>
+  <p>不預防也不避免，就定期檢查。步驟和安全演算法幾乎一樣，差別在比較的對象：銀行家比的是 <b>Need</b>（將來最多還會要多少），偵測比的是 <b>Request</b>（此刻正在等多少）。所以「不安全」只是警告，「偵測到死結」是已經發生。參考的部落格筆記把這裡簡寫成用銀行家演算法判斷 unsafe，準備考試時要分清楚。</p>
+  <div class="row" id="dPre"></div>
+  <div id="dBox"></div>
+  <h3>找到死結以後怎麼救</h3>
+  <table class="stack"><thead><tr><th>做法</th><th>怎麼做</th><th>要付出什麼</th></tr></thead><tbody>
+  <tr><td><b>全部終止</b></td><td>把死結裡的都殺掉</td><td>已經算好的結果全部作廢</td></tr>
+  <tr><td><b>一次終止一個</b></td><td>殺一個、重跑偵測，直到環消失。上面跑到卡住後，按「終止」試試看</td><td>每殺一個就要再偵測一次</td></tr>
+  <tr><td><b>搶走資源</b></td><td>挑一個受害者，收回資源，讓它退回先前的安全狀態</td><td>要能回復狀態；還要把被選中的次數算進成本，不然同一個會一直被犧牲而飢餓</td></tr>
+  </tbody></table>
+  <p style="margin-top:14px"><b>多久檢查一次？</b>看死結多常發生、會拖累多少執行緒。每次請求被擋就檢查，能抓到是誰造成的，但很貴；固定時間或 CPU 使用率掉太低時才檢查比較便宜，代價是分不出元兇。</p>
+  <p class="src">原文書 §8.7–8.8，p.337–343。</p>
+</section>
+
+<style>
+.code{background:light-dark(#f1f2f3,#0d0e11);border-radius:8px;padding:14px 16px;max-height:560px;overflow:auto}.code i{font-style:normal;color:light-dark(#4b6b3c,#9cc98a)}.code b{font-weight:600;color:var(--t1)}
+.out{background:#15171b;color:#e6e8ea;border-radius:8px;padding:12px 16px;margin:8px 0 14px}
+dl{margin:0}dt{font-family:"JetBrains Mono",monospace;font-weight:600;font-size:14px;margin-top:10px;overflow-wrap:anywhere}dd{margin:2px 0 0}
+.cgrid{display:grid;grid-template-columns:1.25fr 1fr;gap:28px;align-items:start}@media(max-width:760px){.cgrid{grid-template-columns:1fr}}
+</style>
+<section class="band" id="c-code">
+  <h2>自己寫一次：製造死結，再修好它</h2>
+  <p>四支程式都能直接在 WSL2 的 Ubuntu 編譯。附上的輸出是實際編譯執行的結果，次數和順序在你的電腦上會不同。</p>
+  <div class="row" id="cTabs"></div>
+  <div class="cgrid">
+    <div><div class="row" style="justify-content:space-between;margin-top:0"><b class="mono" id="cName"></b><button id="cCopy">複製程式碼</button></div><pre class="code" id="cCode" tabindex="0"></pre></div>
+    <div><p id="cWhat"></p><b>編譯與執行</b><pre class="out" id="cRun" tabindex="0"></pre><b>這支程式用到的 C</b><dl id="cNotes"></dl></div>
+  </div>
+</section>
+
+<section class="band night" id="kernel">
+  <h2>Linux 核心：spinlock 和中斷搶同一把鎖</h2>
+  <p>mutex 等不到會去睡覺，spinlock 等不到會原地空轉，所以只適合持有很短的時間，持有時也不能睡。最常見的死結只需要<b>一顆 CPU</b>：程式拿著鎖，中斷插進來，中斷處理函式也要同一把鎖。</p>
+  <div class="row" id="iModes"></div>
+  <div class="sim" id="irqSim" style="align-items:start">
+    <div class="lane" style="--c:var(--t1)"><h3 style="color:var(--t1)">一般核心程式</h3><ol id="i1"></ol><button id="iStep">執行一行</button></div>
+    <div class="lane" style="--c:var(--t2)"><h3 style="color:var(--t2)">中斷處理函式</h3><ol id="i2"></ol><button id="iIrq">中斷來了</button></div>
+    <figure style="margin:0"><div class="say" id="iSay" aria-live="polite" style="margin-top:0;background:#24272d"></div><button id="iReset">從頭開始</button></figure>
+  </div>
+  <p style="margin-top:16px">單核心機器上，spinlock 不需要真的空轉，只要關掉核心搶占就夠了；多核心才真的搶鎖。但不管幾核，只要中斷處理函式也會用到同一把鎖，一般程式就要用 <code>spin_lock_irqsave()</code>。</p>
+
+  <h3>這一章的觀念，在 6.6 原始碼的哪裡</h3>
+  <table class="stack"><thead><tr><th>觀念</th><th>核心的做法</th><th>檔案</th></tr></thead><tbody id="kTab"></tbody></table>
+
+  <h3>用 lockdep 抓出還沒發生的死結</h3>
+  <p>lockdep 會記住每一種鎖「曾經用什麼順序拿、在什麼情境拿」。順序只要矛盾過一次就會警告，<b>不必真的卡住</b>。下面的模組安全地做出兩種錯誤和一種正確寫法。</p>
+  <div class="cgrid">
+    <div><div class="row" style="justify-content:space-between;margin-top:0"><b class="mono">deadlock_demo.c</b><button id="kCopy">複製程式碼</button></div><pre class="code" id="kCode" tabindex="0">#include &lt;linux/hrtimer.h&gt;
+#include &lt;linux/module.h&gt;
+#include &lt;linux/mutex.h&gt;
+#include &lt;linux/spinlock.h&gt;
+
+<b>static</b> <b>int</b> mode = 1;
+module_param(mode, <b>int</b>, 0);
+
+<b>static</b> DEFINE_MUTEX(a);
+<b>static</b> DEFINE_MUTEX(b);
+<b>static</b> DEFINE_SPINLOCK(s);
+<b>static</b> <b>struct</b> hrtimer timer;
+
+<b>static</b> <b>enum</b> hrtimer_restart tick(<b>struct</b> hrtimer *t)
+{
+	spin_lock(&amp;s);          <i>/* 這裡是硬體中斷情境 */</i>
+	spin_unlock(&amp;s);
+	<b>return</b> HRTIMER_NORESTART;
+}
+
+<b>static</b> <b>void</b> abba(<b>void</b>)          <i>/* 同一條執行緒先後用兩種順序拿鎖 */</i>
+{
+	mutex_lock(&amp;a);
+	mutex_lock(&amp;b);
+	mutex_unlock(&amp;b);
+	mutex_unlock(&amp;a);
+
+	mutex_lock(&amp;b);
+	mutex_lock(&amp;a);         <i>/* 不會卡住，但 lockdep 會警告 */</i>
+	mutex_unlock(&amp;a);
+	mutex_unlock(&amp;b);
+}
+
+<b>static</b> <b>int</b> __init demo_init(<b>void</b>)
+{
+	<b>unsigned</b> <b>long</b> flags;
+
+	hrtimer_init(&amp;timer, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
+	timer.function = tick;
+
+	<b>if</b> (mode == 1) {
+		abba();
+		<b>return</b> 0;
+	}
+	<b>if</b> (mode == 2) {        <i>/* 錯：沒有關中斷 */</i>
+		spin_lock(&amp;s);
+		spin_unlock(&amp;s);
+	} <b>else</b> {                <i>/* 對：先關中斷再拿鎖 */</i>
+		spin_lock_irqsave(&amp;s, flags);
+		spin_unlock_irqrestore(&amp;s, flags);
+	}
+	hrtimer_start(&amp;timer, ms_to_ktime(10), HRTIMER_MODE_REL);
+	<b>return</b> 0;
+}
+
+<b>static</b> <b>void</b> __exit demo_exit(<b>void</b>)
+{
+	hrtimer_cancel(&amp;timer);
+}
+
+module_init(demo_init);
+module_exit(demo_exit);
+MODULE_LICENSE("GPL");</pre></div>
+    <div>
+      <p>需要自己編的核心，並在設定裡打開 <code>CONFIG_PROVE_LOCKING=y</code>。它會讓系統變慢，只適合開發時用。以下是在 QEMU 裡用 Linux 6.6 實際跑出的訊息（節錄），還沒有在 WSL2 上測過。</p>
+      <b>mode=1，兩把 mutex 順序相反</b><pre class="out" style="background:#0d0e11" tabindex="0">WARNING: possible circular locking dependency detected
+busybox/29 is trying to acquire lock:
+ (a){+.+.}-{3:3}, at: demo_init+0x80/0x1000
+but task is already holding lock:
+ (b){+.+.}-{3:3}, at: demo_init+0x72/0x1000
+
+ Possible unsafe locking scenario:
+       CPU0                    CPU1
+       ----                    ----
+  lock(b);
+                               lock(a);
+                               lock(b);
+  lock(a);
+ *** DEADLOCK ***</pre>
+      <b>mode=2，拿 spinlock 時沒關中斷</b><pre class="out" style="background:#0d0e11" tabindex="0">WARNING: inconsistent lock state
+inconsistent {HARDIRQ-ON-W} -&gt; {IN-HARDIRQ-W} usage.
+ (s){?.+.}-{2:2}, at: tick+0x10/0x1f
+
+ Possible unsafe locking scenario:
+       CPU0
+       ----
+  lock(s);
+  &lt;Interrupt&gt;
+    lock(s);
+ *** DEADLOCK ***</pre>
+      <b>mode=3，改用 spin_lock_irqsave</b><pre class="out" style="background:#0d0e11" tabindex="0">（沒有任何警告）</pre>
+      <p>前兩段最後的示意圖是 lockdep 自己畫的：兩種情況都<b>沒有真的卡住</b>，它是從拿鎖紀錄推論出來的。</p>
+      <p class="mono" style="font-size:14px">$ echo 'obj-m += deadlock_demo.o' &gt; Makefile<br>$ make -C 核心原始碼目錄 M=$PWD modules<br>$ sudo insmod deadlock_demo.ko mode=1<br>$ sudo dmesg | tail -60</p>
+      <p>lockdep 警告一次後就會自動關閉，所以<b>每測一種 mode 都要重開機</b>。</p>
+      <b>模組用到的 C 與核心語法</b>
+      <dl><dt>static DEFINE_SPINLOCK(s);</dt><dd>巨集，展開後會宣告並初始化一把鎖。<code>static</code> 讓名字只在這個檔案裡看得到。</dd>
+      <dt>spin_lock_irqsave(&amp;s, flags)</dt><dd>這也是巨集，所以 <code>flags</code> 不用加 <code>&amp;</code> 也會被寫入。它存下原本的中斷狀態，解鎖時才能照原樣恢復。</dd>
+      <dt>timer.function = tick;</dt><dd>函式指標：把函式的位址存進結構，時間到了核心再呼叫它。</dd>
+      <dt>module_param(mode, int, 0);</dt><dd>讓 <code>insmod deadlock_demo.ko mode=2</code> 可以傳參數進來。</dd></dl>
+    </div>
+  </div>
+<p class="src" style="margin-top:20px">原文書 §7.2.2，p.298–299；§8.6 的 lockdep 專欄，p.331。</p>
+</section>
+
+<style>
+#qList{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:32px 40px}#qList p{font-weight:700}
+#qList button{display:block;width:100%;text-align:start;margin-bottom:8px;font-weight:500}#qList button.ok{border-color:var(--t2);box-shadow:inset 0 0 0 1.5px var(--t2);opacity:1}#qList button.no{border-color:var(--stop);box-shadow:inset 0 0 0 1.5px var(--stop);opacity:1}
+footer{background:var(--field)!important;color:#fff!important}footer p{max-width:60em}
+</style>
+<section class="band" id="quiz">
+  <h2>測驗</h2>
+  <div class="row"><b id="qScore" aria-live="polite"></b><button id="qReset">全部重做</button></div>
+  <ol id="qList"></ol>
+</section>
+
+<footer class="band">
+  <h2>內容來源</h2>
+  <p>主要依據：Silberschatz、Galvin、Gagne，<i>Operating System Concepts</i> 第 10 版第 8 章，以及第 7 章的 Linux 同步。說明是重新撰寫的，段落旁標了書上頁碼，方便對照。</p>
+  <p>主題安排參考：<a href="https://www.mropengate.com/2015/01/operating-system-ch7-deadlock.html">Mr. Opengate〈OS – Ch7 死結 Deadlock〉</a>（依第 8 版，所以是第 7 章）。該站五張圖的主題都改成這裡重新繪製的互動圖，原圖請到原網站看。</p>
+  <p style="margin:0">核心原始碼依據：<a href="https://github.com/torvalds/linux/tree/v6.6">Linux v6.6</a>。</p>
+</footer>
+
+<script>
+{
+const $=i=>document.getElementById(i),J=JSON.stringify,cp=o=>JSON.parse(J(o));
+const btns=(el,list,cur,fn)=>{el.innerHTML=list.map((t,i)=>`<button data-i="${i}" ${cur===null?'':`aria-pressed="${i===cur}"`}>${t}</button>`).join('');el.onclick=e=>{const b=e.target.closest('button');if(!b)return;if(cur!==null)[...el.children].forEach(x=>x.setAttribute('aria-pressed',x===b));fn(+b.dataset.i)}};
+for(const c of document.querySelectorAll('.stack')){const hd=[...c.tHead.rows[0].cells].map(x=>x.textContent);new MutationObserver(()=>lab()).observe(c.tBodies[0],{childList:true});const lab=()=>{for(const r of c.tBodies[0].rows)[...r.cells].forEach((d,i)=>d.dataset.l=hd[i])};lab()}
+
+/* ---------- graph drawing ---------- */
+const TC=['var(--t1)','var(--t2)','light-dark(#8a3ab9,#d29cf5)','light-dark(#a85400,#ffb469)','light-dark(#4a5560,#b9c4cf)'];
+function drawGraph(svg,nodes,edges,sel){
+  const N=Object.fromEntries(nodes.map(n=>[n.id,n]));
+  const dot=(n,k)=>[n.x+(k-(n.n-1)/2)*16,n.y+13];
+  const rim=(n,x,y)=>{const dx=x-n.x,dy=y-n.y,d=Math.hypot(dx,dy)||1;if(n.k==='T')return[n.x+dx/d*30,n.y+dy/d*30];const s=Math.min(39/Math.abs(dx||.01),32/Math.abs(dy||.01));return[n.x+dx*s,n.y+dy*s]};
+  let o='';
+  for(const n of nodes)o+=`<g data-id="${n.id}" ${sel!==undefined?`tabindex="0" role="button" aria-label="${n.id}"`:''}>`+(n.k==='T'?`<circle cx="${n.x}" cy="${n.y}" r="28" fill="${n.gone?'var(--soft)':n.c}" stroke="${sel===n.id?'var(--stop)':n.gone?'var(--line)':n.c}" stroke-width="${sel===n.id?6:2}"/><text x="${n.x}" y="${n.y+7}" text-anchor="middle" font-size="22" fill="${n.gone?'var(--dim)':'var(--bg)'}">${n.id}</text>`:`<rect x="${n.x-36}" y="${n.y-29}" width="72" height="58" rx="5" fill="var(--bg)" stroke="${sel===n.id?'var(--stop)':'var(--ink)'}" stroke-width="${sel===n.id?6:2.5}"/><text x="${n.x}" y="${n.y-5}" text-anchor="middle" font-size="22" fill="var(--ink)">${n.id}</text>`+Array.from({length:n.n},(_,k)=>`<circle cx="${dot(n,k)[0]}" cy="${dot(n,k)[1]}" r="5" fill="var(--ink)"/>`).join(''))+'</g>';
+  const used={};
+  for(const e of edges){const a=N[e.a],b=N[e.b];let s;if(a.k==='R'){used[a.id]=used[a.id]||0;s=dot(a,used[a.id]++)}
+    const rev=edges.some(f=>f.a===e.b&&f.b===e.a),dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy),q=rev?26:e.bend||0,cx=(a.x+b.x)/2-dy/d*q,cy=(a.y+b.y)/2+dx/d*q;
+    s=s||rim(a,cx,cy);const t=rim(b,q?cx:s[0],q?cy:s[1]),an=Math.atan2(t[1]-(q?cy:s[1]),t[0]-(q?cx:s[0])),p=(r,w)=>`${t[0]-r*Math.cos(an)+w*Math.sin(an)},${t[1]-r*Math.sin(an)-w*Math.cos(an)}`;
+    const col=e.hot?'var(--stop)':a.k==='R'?b.c:a.k==='T'&&b.k==='T'?'var(--ink)':a.c;
+    o+=`<path d="M${s}Q${q?cx:(s[0]+t[0])/2},${q?cy:(s[1]+t[1])/2} ${p(9,0)}" fill="none" stroke="${col}" stroke-width="${e.hot?5:3}"/><polygon points="${t} ${p(14,7)} ${p(14,-7)}" fill="${col}"/>`}
+  svg.innerHTML=o}
+
+/* ---------- two-thread simulator ---------- */
+const nameL={A:'A',B:'B'},ordP=(x,y)=>[['L',x],['W'],['L',y],['W'],['U',y],['U',x]],tryP=(x,y)=>[['L',x],['W'],['Y',y],['F',x],['W'],['U',y],['U',x]];
+const progs=[{n:'書上的寫法',T1:ordP('A','B'),T2:ordP('B','A')},{n:'固定順序',T1:ordP('A','B'),T2:ordP('A','B')},{n:'trylock',T1:tryP('A','B'),T2:tryP('B','A')}];
+const txt=([o,l])=>({L:`lock(&${l});`,W:'work();',U:`unlock(&${l});`,Y:`trylock(&${l});`,F:`失敗→unlock(&${l})`}[o]);
+const fresh=m=>({m,pc:{T1:0,T2:0},w:{T1:0,T2:0},own:{A:0,B:0},f:{T1:0,T2:0},msg:'從頭開始。選一條執行緒，執行它的下一行。'});
+const doneT=(s,t)=>s.pc[t]>=progs[s.m][t].length,dead=s=>!!(s.w.T1&&s.w.T2);
+function step(s,t){const op=progs[s.m][t][s.pc[t]],u=t==='T1'?'T2':'T1';if(!op||s.w[t])return false;const[o,l]=op;
+  const free=()=>{s.own[l]=0;if(s.w[u]===l){s.own[l]=u;s.w[u]=0;s.pc[u]++;return`，叫醒正在等它的 ${u}，${u} 拿到鎖 ${l}`}return''};
+  if(o==='L'){if(!s.own[l]){s.own[l]=t;s.pc[t]++;s.msg=`${t} 拿到鎖 ${l}。`}else{s.w[t]=l;s.msg=`${t} 要鎖 ${l}，但它在 ${u} 手上，${t} 睡著等待。`}}
+  else if(o==='W'){s.pc[t]++;s.msg=`${t} 做了一點事。`}
+  else if(o==='Y'){if(!s.own[l]){s.own[l]=t;s.pc[t]+=2;s.msg=`${t} 的 trylock 成功，拿到鎖 ${l}。`}else{s.f[t]++;s.pc[t]++;s.msg=`${t} 的 trylock 失敗。它不會睡著，下一行就把手上的鎖放掉。`}}
+  else if(o==='F'){const x=free();s.pc[t]=0;s.msg=`${t} 放掉鎖 ${l}${x}，回到第一行重試。`}
+  else{const x=free();s.pc[t]++;s.msg=`${t} 放掉鎖 ${l}${x}。`}
+  return true}
+let S,hist=[];
+const setup=m=>{S=fresh(m);hist=[];if(m!==1){step(S,'T1');step(S,'T1');step(S,'T2');step(S,'T2')}else{step(S,'T1');step(S,'T1')}};
+function drawSim(){
+  for(const[t,el,b]of[['T1','c1','s1'],['T2','c2','s2']]){$(el).innerHTML=progs[S.m][t].map((o,i)=>`<li class="${i<S.pc[t]?'did':i===S.pc[t]?(S.w[t]?'stuck':'now'):''}">${txt(o)}</li>`).join('');$(b).disabled=doneT(S,t)||!!S.w[t];$(b).textContent=doneT(S,t)?`${t} 做完了`:S.w[t]?`等鎖 ${S.w[t]}`:`${t} 執行一行`}
+  const hot=dead(S),nodes=[{id:'T1',k:'T',x:40,y:150,c:TC[0]},{id:'T2',k:'T',x:270,y:150,c:TC[1]},{id:'A',k:'R',x:155,y:45,n:1},{id:'B',k:'R',x:155,y:255,n:1}],E=[];
+  for(const l of['A','B'])if(S.own[l])E.push({a:l,b:S.own[l],hot});for(const t of['T1','T2'])if(S.w[t])E.push({a:t,b:S.w[t],hot});
+  drawGraph($('simG'),nodes,E);
+  const sy=$('simSay');let m=S.msg,c='';
+  if(hot){m='<b>死結。</b>T1 拿著 A 等 B，T2 拿著 B 等 A。圖上的箭頭連成一圈，兩條都睡著，沒有人能叫醒對方。';c='bad'}
+  else if(doneT(S,'T1')&&doneT(S,'T2'))m='<b>兩條都做完了。</b>'+(S.m===0?'這次運氣好。同一支程式換個執行順序就會卡住。':S.m===1?'順序固定時，不管怎麼排都不會死結。':'trylock 讓它們有機會退讓，但不保證很快成功。');
+  else if(S.f.T1+S.f.T2>=4){m+=` <b>這就是活結：</b>已經失敗 ${S.f.T1+S.f.T2} 次，兩邊都在跑，卻沒有進度。改成連按同一條，就能打破僵局。`;c='warn'}
+  else if(S.m===0&&S.own.A==='T1'&&S.own.B==='T2'){m+=' <b>兩邊各拿了一把鎖。</b>還沒死結，但接下來不管輪到誰，都逃不掉了。';c='warn'}
+  sy.innerHTML=m;sy.className='say '+c;$('sUndo').disabled=!hist.length;$('sBoth').disabled=$('s1').disabled&&$('s2').disabled}
+const act=ts=>{hist.push(cp(S));for(const t of ts)step(S,t);drawSim()};
+btns($('simModes'),progs.map(p=>p.n),0,i=>{setup(i);drawSim()});
+$('s1').onclick=()=>act(['T1']);$('s2').onclick=()=>act(['T2']);$('sBoth').onclick=()=>act(['T1','T2']);
+$('sUndo').onclick=()=>{S=hist.pop();drawSim()};$('sReset').onclick=()=>{hist.push(cp(S));S=fresh(S.m);drawSim()};
+$('sMany').onclick=()=>{let d=0,r=0;for(let i=0;i<1000;i++){const s=fresh(S.m);for(let k=0;k<4000&&!dead(s)&&!(doneT(s,'T1')&&doneT(s,'T2'));k++)step(s,Math.random()<.5?'T1':'T2');if(dead(s))d++;r+=s.f.T1+s.f.T2}
+  $('simSay').className='say'+(d?' bad':'');$('simSay').innerHTML=`隨機排 1000 次，<b>死結 ${d} 次</b>${S.m===2?`，平均每次重試 ${(r/1000).toFixed(1)} 回`:''}。`+(S.m===0?'死結看運氣，這正是它難測的原因。實際的 C 程式機率通常低得多，見下面的「自己寫 C」。':'')};
+setup(0);drawSim();
+
+/* ---------- crossroads ---------- */
+const cars=[{c:TC[0],r:0},{c:TC[1],r:270},{c:TC[2],r:180},{c:TC[3],r:90}],modes=[
+ {n:'四個條件都成立',s:[[0,0,0,0]],t:'四台車各占一格，又都要前面那格。沒有人會倒車，也沒有人能前進，這就是死結。'},
+ {n:'拿掉互斥',s:[[0,0,0,0],[2,2,2,2]],hi:1,t:'<b>路面可以共用。</b>東西向改走高架，就不必和南北向搶同一格。問題是鎖不能這樣共用，所以這招通常用不上。'},
+ {n:'拿掉持有並等待',s:[[-1,-1,-1,-1],[2,-1,-1,-1],[2,2,-1,-1],[2,2,2,-1],[2,2,2,2]],t:'<b>兩格都空才准進路口。</b>不會卡住，但一次只過一台，路口大多時間是空的。'},
+ {n:'拿掉不可搶奪',s:[[0,0,0,0],[0,0,0,-1],[0,0,2,-1],[0,2,2,-1],[2,2,2,-1],[2,2,2,2]],t:'<b>叫其中一台退回去。</b>讓出的那格讓其他車依序通過，它最後再走。被叫退的車如果每次都是同一台，就會飢餓。'},
+ {n:'拿掉循環等待',s:[[0,0,0,-1],[0,0,2,-1],[0,2,2,-1],[2,2,2,-1],[2,2,2,2]],num:1,t:'<b>把格子編號，只能由小到大拿。</b>由北往南的車要用 4 和 1，照規定得先拿 1，拿不到就停在路口外，環就斷了。'}];
+let rt=[];
+const place=f=>f.forEach((p,i)=>{const x={'-1':-190,0:-40,1:40,2:270}[p];$('car'+i).style.transform=`rotate(${cars[i].r}deg) translate(${x}px,40px)`;});
+function road(i,go){rt.forEach(clearTimeout);const m=modes[i];
+  $('road').innerHTML=`<rect width="420" height="420" fill="light-dark(#d9dcdf,#2a2e34)"/><path d="M130 0h160v420H130zM0 130h420v160H0z" fill="light-dark(#5a6069,#474c55)"/>${m.hi?'<path d="M0 126h420v168H0z" fill="light-dark(#7d848e,#646b76)" stroke="#fff" stroke-width="3"/><text x="66" y="118" font-size="19" text-anchor="middle" fill="var(--ink)">高架道路</text>':''}<path d="M210 0v130M210 290v130M0 210h130M290 210h130" stroke="#fff" stroke-width="3" stroke-dasharray="14 10"/><path d="M130 130h160v160H130zM210 130v160M130 210h160" fill="none" stroke="#fff" stroke-width="2" opacity=".6"/>${m.num?[[1,144,282],[2,276,282],[3,276,150],[4,144,150]].map(([n,x,y])=>`<text x="${x}" y="${y}" font-size="19" text-anchor="middle" fill="#fff">${n}</text>`).join(''):''}<g transform="translate(210 210)">${cars.map((c,k)=>`<g id="car${k}" style="transition:transform .6s"><rect x="-31" y="-18" width="62" height="36" rx="9" fill="${c.c}" stroke="#fff" stroke-width="2"/><rect x="6" y="-13" width="12" height="26" rx="3" fill="#fff" opacity=".85"/><rect x="-24" y="-12" width="7" height="24" rx="3" fill="#fff" opacity=".5"/></g>`).join('')}</g>`;
+  place(m.s[0]);if(go)m.s.slice(1).forEach((f,k)=>rt.push(setTimeout(()=>place(f),700*(k+1))));
+  $('roadSay').innerHTML=m.t;$('roadSay').className='say'+(i?'':' bad')}
+btns($('roadBtns'),modes.map(m=>m.n),0,i=>road(i,1));road(0);
+
+/* ---------- editable resource graph ---------- */
+const T=(i,x,y)=>({id:'T'+i,k:'T',x,y,c:TC[i-1]}),R=(i,n,x,y)=>({id:'R'+i,k:'R',n,x,y}),ed=s=>s.split(' ').map(p=>{const[a,b]=p.split('>');return{a,b}});
+const e84='T1>R1 T2>R3 R1>T2 R2>T2 R2>T1 R3>T3',n84=[T(1,80,200),T(2,280,200),T(3,480,200),R(1,1,180,70),R(3,1,380,70),R(2,2,180,330),R(4,3,400,330)];
+const rags=[{n:'沒有環',N:n84,E:e84},{n:'有環，死結',N:n84,E:e84+' T3>R2'},{n:'有環，沒死結',N:[T(1,90,200),T(2,470,70),T(3,280,200),T(4,470,330),R(1,2,190,70),R(2,2,190,330)],E:'R1>T3 R1>T2 R2>T1 R2>T4 T1>R1 T3>R2'},{n:'每種資源只有一個',N:[T(1,70,200),T(2,250,200),T(3,430,200),T(4,250,340),T(5,490,65),R(1,1,130,65),R(3,1,340,65),R(4,1,340,150),R(5,1,430,340),R(2,1,70,340)],E:'T1>R1 R1>T2 T2>R3 R3>T5 T2>R4 R4>T3 T2>R5 R5>T4 T4>R2 R2>T1 T3>R5'}];
+rags[3].N=[T(1,70,205),T(2,250,205),T(3,490,205),T(4,250,345),T(5,490,60),R(1,1,130,75),R(3,1,340,60),R(4,1,370,205),R(5,1,430,345),R(2,1,70,345)];
+let G,gi=0,sel=null,wf=false;
+const load=i=>{gi=i;G={N:cp(rags[i].N),E:ed(rags[i].E),gone:[]};sel=null;wf=false;$('ragWait').setAttribute('aria-pressed',false);drawRag()};
+const free=(E,r)=>G.N.find(n=>n.id===r).n-E.filter(e=>e.a===r).length;
+const canFin=(E,t)=>{const q={};E.filter(e=>e.a===t).forEach(e=>q[e.b]=(q[e.b]||0)+1);return Object.keys(q).every(r=>q[r]<=free(E,r))};
+const act2=E=>G.N.filter(n=>n.k==='T'&&E.some(e=>e.a===n.id||e.b===n.id)).map(n=>n.id);
+const stuck=E0=>{let E=E0,A=act2(E),t;while(t=A.find(t=>canFin(E,t))){E=E.filter(e=>e.a!==t&&e.b!==t);A=A.filter(x=>x!==t)}return A};
+const reach=(E,a,b)=>{const q=[a],s=new Set(q);while(q.length){const x=q.pop();if(x===b)return true;for(const e of E)if(e.a===x&&!s.has(e.b)){s.add(e.b);q.push(e.b)}}return false};
+function drawRag(extra){
+  let E=G.E;if(wf){E=[];for(const e of G.E)if(e.a[0]==='T')for(const f of G.E)if(f.a===e.b)E.push({a:e.a,b:f.b})}
+  E=E.map(e=>({...e,hot:reach(E,e.b,e.a)}));
+  let N=G.N.map(n=>({...n,gone:G.gone.includes(n.id)}));if(wf){N=N.filter(n=>n.k==='T');const P={T1:[100,200],T2:[280,200],T3:[460,200],T4:[280,340],T5:[280,60]};for(const n of N)[n.x,n.y]=P[n.id]}
+  drawGraph($('rag'),N,E,sel);
+  const cyc=E.some(e=>e.hot),d=stuck(G.E),s=$('ragSay');
+  s.className='say'+(d.length?' bad':cyc?' warn':'');
+  s.innerHTML=(extra?extra+'<br>':'')+(d.length?`<b>死結：</b>${d.join('、')} 永遠等不到。`+(cyc?'紅色箭頭就是環。':''):cyc?'<b>有環，但沒有死結。</b>環外有執行緒做完後會歸還資源，環就會斷開。按下面的按鈕看它怎麼解開。':G.E.length?'<b>沒有環，所以沒有死結。</b>':'<b>全部做完，資源都還回來了。</b>')+(sel?`<br>已選 ${sel}，再點一個${sel[0]==='T'?'資源加上請求':'執行緒加上持有'}。`:'');
+  $('ragStep').disabled=wf||!act2(G.E).some(t=>canFin(G.E,t))}
+const pick=id=>{if(wf)return;if(!sel||sel[0]===id[0]){sel=sel===id?null:id;return drawRag()}const a=sel,b=id;sel=null;const i=G.E.findIndex(e=>e.a===a&&e.b===b);let m='';
+  if(i>=0){G.E.splice(i,1);m=`移除 ${a} → ${b}。`}else if(a[0]==='R'&&free(G.E,a)<1)m=`${a} 已經全部分配出去，不能再給 ${b}。先移除一條持有箭頭。`;else{G.E.push({a,b});m=`加上 ${a} → ${b}。`}G.gone=[];drawRag(m)};
+$('rag').onclick=e=>{const g=e.target.closest('g[data-id]');if(g)pick(g.dataset.id)};$('rag').onkeydown=e=>{const g=e.target.closest('g[data-id]');if(g&&(e.key==='Enter'||e.key===' ')){e.preventDefault();const id=g.dataset.id;pick(id);$('rag').querySelector(`[data-id="${id}"]`)?.focus()}};
+$('ragStep').onclick=()=>{const t=act2(G.E).find(t=>canFin(G.E,t));if(!t)return;const back=G.E.filter(e=>e.b===t).map(e=>e.a);G.E=G.E.filter(e=>e.a!==t&&e.b!==t);G.gone.push(t);drawRag(`${t} 需要的都拿得到，做完後${back.length?'歸還 '+back.join('、'):'離開'}。`)};
+$('ragWait').onclick=()=>{if(!wf&&G.N.some(n=>n.n>1)){return drawRag('這張圖有些資源不只一個，等待圖不適用。請改選「每種資源只有一個」。')}wf=!wf;sel=null;$('ragWait').setAttribute('aria-pressed',wf);drawRag()};
+$('ragReset').onclick=()=>load(gi);
+btns($('ragPre'),rags.map(r=>r.n),2,load);load(2);
+
+/* ---------- progress graph ---------- */
+const hA=i=>i>=1&&i<=5,hB=i=>i>=3&&i<=4,bad=(i,j)=>(hA(i)&&hB(j))||(hB(i)&&hA(j)),kind={};
+for(let i=6;i>=0;i--)for(let j=6;j>=0;j--){const g=(a,b)=>a<=6&&b<=6&&!bad(a,b);kind[i+','+j]=bad(i,j)?'x':i===6&&j===6?'s':!g(i+1,j)&&!g(i,j+1)?'d':(g(i+1,j)&&kind[(i+1)+','+j]==='s')||(g(i,j+1)&&kind[i+','+(j+1)]==='s')?'s':'u'}
+let P=[[0,0],[1,0]],av=false,pm='';
+function drawProg(){const c=54,X=i=>52+i*c,Y=j=>8+(6-j)*c;let o='<defs><pattern id="ht" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="9" height="9" fill="var(--soft)"/><path d="M0 0v9" stroke="var(--dim)" stroke-width="2.5"/></pattern></defs>';
+  for(let i=0;i<7;i++)for(let j=0;j<7;j++){const k=kind[i+','+j];o+=`<rect x="${X(i)}" y="${Y(j)}" width="${c}" height="${c}" fill="${{x:'url(#ht)',s:'var(--bg)',u:'var(--warn)',d:'var(--field)'}[k]}" stroke="var(--line)"/>`;if(k==='d'||k==='u')o+=`<text x="${X(i)+c/2}" y="${Y(j)+c/2+6}" text-anchor="middle" font-size="16" fill="${k==='d'?'#fff':'var(--ink)'}">${k==='d'?'死結':'不安全'}</text>`}
+  o+=`<rect x="${X(3)-22}" y="${Y(4)+c-17}" width="${c*2+44}" height="34" rx="4" fill="var(--bg)"/><text x="${X(4)}" y="${Y(4)+c+6}" text-anchor="middle" font-size="17" fill="var(--ink)">互斥，進不去</text><text x="${X(6)+c/2}" y="${Y(6)+c/2+6}" text-anchor="middle" font-size="17" fill="var(--ink)">完成</text>`;
+  o+=`<text x="${X(3.5)}" y="418" text-anchor="middle" font-size="18" fill="${TC[0]}">T1 的進度 →</text><text transform="translate(30 ${Y(3)+c/2}) rotate(-90)" text-anchor="middle" font-size="18" fill="${TC[1]}">T2 的進度 →</text>`;
+  o+=`<polyline points="${P.map(([i,j])=>`${X(i)+c/2},${Y(j)+c/2}`).join(' ')}" fill="none" stroke="var(--ink)" stroke-width="4" opacity=".55"/>`;const[i,j]=P[P.length-1];o+=`<circle cx="${X(i)+c/2}" cy="${Y(j)+c/2}" r="13" fill="var(--ink)" stroke="var(--bg)" stroke-width="3"/>`;$('prog').innerHTML=o;
+  const k=kind[i+','+j],g=(a,b)=>a<=6&&b<=6&&!bad(a,b);$('pR').disabled=!g(i+1,j);$('pU').disabled=!g(i,j+1);
+  $('pSay').className='say'+(k==='d'?' bad':k==='u'?' warn':'');$('pSay').innerHTML=pm||(k==='d'?'<b>死結。</b>往右、往上都進不去。回到起點，開啟避免機制再走一次。':k==='u'?'<b>不安全。</b>兩邊都還能走，但所有路都通往死結。':i===6&&j===6?'<b>兩條都做完了。</b>':'<b>安全。</b>至少還有一條路能走到右上角。')}
+const mv=(di,dj)=>{const[i,j]=P[P.length-1],a=i+di,b=j+dj;pm='';if(av&&kind[a+','+b]!=='s'){const t=di?'T1':'T2',l=di?'A':'B';pm=`<b>系統不准。</b>${t} 要的鎖 ${l} 現在是空的，但給了就會進入不安全狀態，所以 ${t} 先等，讓另一條繼續走。`}else P.push([a,b]);drawProg()};
+$('pR').onclick=()=>mv(1,0);$('pU').onclick=()=>mv(0,1);$('pReset').onclick=()=>{P=[[0,0]];pm='';drawProg()};
+$('pAvoid').onclick=e=>{av=!av;e.currentTarget.setAttribute('aria-pressed',av);const[i,j]=P[P.length-1];if(av&&kind[i+','+j]!=='s')P=[[0,0]];pm=av?'避免機制已開啟：任何會踏進黃色的一步都會被擋下。':'';drawProg()};drawProg();
+
+/* ---------- banker / detection ---------- */
+const V=s=>{const p=String(s).trim().split(/[^0-9]+/).filter(Boolean);return(p.length===1&&p[0].length>1?p[0].split(''):p).map(Number)},vs=v=>v.join(' '),vp=v=>`(${v.join(', ')})`,le=(a,b)=>a.every((x,i)=>x<=b[i]),plus=(a,b)=>a.map((x,i)=>x+b[i]),minus=(a,b)=>a.map((x,i)=>x-b[i]);
+function matrix(id,det,saved){
+  const box=$(id),M={};let st,W,F,log,ptr,end;
+  box.innerHTML=`<div class="row"><label><b>Available</b> <input class="mono" id="${id}Av" style="width:7.5em" inputmode="numeric" autocomplete="off"></label></div><div class="two"><div class="scroll"><table class="mx"><thead><tr><th></th><th>Allocation</th><th>${det?'Request':'Max'}</th>${det?'':'<th>Need</th>'}<th></th></tr></thead><tbody id="${id}B"></tbody></table></div><div><div class="row" style="margin-top:0"><button id="${id}N">下一步</button><button id="${id}A">跑到底</button><button id="${id}Z">重新檢查</button></div><p class="mono" id="${id}W" style="font-weight:600"></p><ol class="log" id="${id}L"></ol><div class="say" id="${id}S" aria-live="polite"></div></div></div>`;
+  const need=i=>det?st.q[i]:minus(st.q[i],st.a[i]),q=x=>$(id+x);
+  const err=()=>{const m=st.av.length;if(!m)return'Available 要填數字。';for(let i=0;i<st.a.length;i++){if(st.a[i].length!==m||st.q[i].length!==m)return`T${i} 的數字個數要和 Available 一樣，都是 ${m} 個。`;if(!det&&!le(st.a[i],st.q[i]))return`T${i} 的 Allocation 不能超過 Max。`}return''};
+  const reset=()=>{W=[...st.av];F=st.a.map(r=>det&&r.every(x=>!x));log=[];ptr=0;end=false;draw()};
+  const fin=i=>{const o=W;W=plus(W,st.a[i]);F[i]=true;ptr=i+1;log.push([i,`${det?'Request':'Need'} ${vp(need(i))} ≤ Work ${vp(o)}，做完歸還 ${vp(st.a[i])}，Work 變成 ${vp(W)}`])};
+  const next=()=>{const n=st.a.length;for(let k=0;k<n;k++){const i=(ptr+k)%n;if(!F[i]&&le(need(i),W)){fin(i);return true}}return false};
+  const check=()=>{end=F.every(Boolean)||!F.some((f,i)=>!f&&le(need(i),W))};
+  function draw(msg){const e=err();const tb=q('B');
+    tb.innerHTML=st.a.map((r,i)=>{const can=!e&&!F[i]&&le(need(i),W);return`<tr class="${e?'':F[i]?'fin':end?'left':''}"><th class="name">T${i}</th><td><input id="${id}a${i}" aria-label="T${i} Allocation" value="${vs(r)}" inputmode="numeric" autocomplete="off"></td><td><input id="${id}q${i}" aria-label="T${i} ${det?'Request':'Max'}" value="${vs(st.q[i])}" inputmode="numeric" autocomplete="off"></td>${det?'':`<td class="mono">${e?'–':vs(need(i))}</td>`}<td>${e?'':F[i]?(st.dead?.includes(i)?'已終止':'完成'):det&&end?`<button data-k="${i}">終止</button>`:`<button data-r="${i}">${can?'讓它做完':'試試看'}</button>`}</td></tr>`}).join('');
+    box.style.setProperty('--m',Math.max(st.av.length*1.45,2));q('Av').value=vs(st.av);q('W').textContent=e?'':`Work = ${vp(W)}`;q('L').innerHTML=log.map(([i,t])=>`<li><b>T${i}</b>：${t}</li>`).join('');q('N').disabled=q('A').disabled=!!e||end;
+    const s=q('S'),lf=F.map((f,i)=>f?-1:i).filter(i=>i>=0),seq=log.map(l=>'T'+l[0]).join(' → ');
+    s.className='say'+(e||(end&&lf.length)?' bad':'');s.innerHTML=e||msg||(!end?'找一條需求不超過 Work 的執行緒。可以按「下一步」，也可以自己在表格裡挑。':lf.length?(det?`<b>死結：</b>${lf.map(i=>'T'+i).join('、')}。它們等的數量都超過 Work，也沒有別人會再歸還。`:`<b>不安全。</b>剩下 ${lf.map(i=>'T'+i).join('、')}，Need 都超過 Work，找不到安全順序。`):det?`<b>沒有死結。</b>順序：${seq||'沒有人持有資源'}`:`<b>安全。</b>安全順序：${seq}`)}
+  box.addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;if(b.dataset.r){const i=+b.dataset.r;if(le(need(i),W)){fin(i);check();draw()}else draw(`T${i} 現在不行：${det?'Request':'Need'} ${vp(need(i))} 沒有每一項都 ≤ Work ${vp(W)}。`)}
+    else if(b.dataset.k){const i=+b.dataset.k,g=st.a[i];st.av=plus(st.av,g);st.a[i]=g.map(()=>0);st.q[i]=g.map(()=>0);(st.dead=st.dead||[]).push(i);reset();while(next());check();draw();q('S').innerHTML=`終止 T${i}，收回 ${vp(g)}。重跑偵測後：`+q('S').innerHTML}
+    else if(b.id===id+'N'){next();check();draw()}else if(b.id===id+'A'){while(next());check();draw()}else if(b.id===id+'Z')reset()});
+  box.addEventListener('change',ev=>{const m=ev.target.id.match(/(Av|a|q)(\d*)$/);if(!m)return;const v=V(ev.target.value);if(m[1]==='Av')st.av=v;else st[m[1]][+m[2]]=v;reset();M.onset?.()});
+  M.set=o=>{st=cp(o);reset();M.onset?.()};M.get=()=>st;M.err=err;M.need=need;M.safe=()=>{const w=[...st.av],f=st.a.map(()=>false);let W2=w,any=true,s=[],p=0;const n=f.length;while(any){any=false;for(let k=0;k<n;k++){const i=(p+k)%n;if(!f[i]&&le(need(i),W2)){W2=plus(W2,st.a[i]);f[i]=any=true;s.push('T'+i);p=i+1;break}}}return{ok:f.every(Boolean),s,l:f.map((x,i)=>x?'':'T'+i).filter(Boolean)}};
+  return M}
+const mk=(av,rows)=>({av:V(av),a:rows.map(r=>V(r[0])),q:rows.map(r=>V(r[1]))});
+const bank=[{n:'書上例題',o:mk('3 3 2',[['0 1 0','7 5 3'],['2 0 0','3 2 2'],['3 0 2','9 0 2'],['2 1 1','2 2 2'],['0 0 2','4 3 3']]),r:[[1,'1 0 2'],[4,'3 3 0'],[0,'0 2 0']]},
+ {n:'練習 8.3（四種資源）',o:mk('1 5 2 0',[['0 0 1 2','0 0 1 2'],['1 0 0 0','1 7 5 0'],['1 3 5 4','2 3 5 6'],['0 6 3 2','0 6 5 2'],['0 0 1 4','0 6 5 6']]),r:[[1,'0 4 2 0']]},
+ {n:'12 個相同資源',o:{av:[3],a:[[5],[2],[2]],q:[[10],[4],[9]]},r:[[2,'1'],[1,'2']]},
+ {n:'一開始就不安全',o:mk('0 3 0 1',[['3 0 1 4','5 1 1 7'],['2 2 1 0','3 2 1 1'],['3 1 2 1','3 3 2 1'],['0 5 1 0','4 6 1 2'],['4 2 1 2','6 3 2 5']]),r:[]}];
+const B=matrix('bBox',false);let bi=0;
+B.onset=()=>{$('rqT').innerHTML=B.get().a.map((_,i)=>`<option value="${i}">T${i}</option>`).join('')};
+const setB=i=>{bi=i;B.set(bank[i].o);const r=bank[i].r;$('rqPre').innerHTML=r.length?'<span>試試看：</span>'+r.map(([t,v],k)=>`<button data-i="${k}">T${t} 要 (${v.split(' ').join(', ')})</button>`).join(''):'';$('rqV').value=r[0]?r[0][1]:'';if(r[0])$('rqT').value=r[0][0];$('rqSay').className='say';$('rqSay').innerHTML=i===0?'依序試這三個請求，結果分別是准許、資源不夠、不安全。准許的請求會真的改變上面的表。':'選一個請求送出。'};
+function ask(){const t=+$('rqT').value,v=V($('rqV').value),st=B.get(),s=$('rqSay'),o=(c,h)=>{s.className='say '+c;s.innerHTML=h};
+  if(B.err())return o('bad','先把上面的表格填正確：'+B.err());if(v.length!==st.av.length)return o('bad',`Request 要填 ${st.av.length} 個數字。`);
+  const nd=B.need(t);if(!le(v,nd))return o('bad',`<b>錯誤。</b>第一關沒過：${vp(v)} 超過 T${t} 的 Need ${vp(nd)}，等於違反自己宣告的上限。`);
+  if(!le(v,st.av))return o('bad',`第一關通過。<b>要等：</b>第二關沒過，${vp(v)} 超過 Available ${vp(st.av)}，現在根本不夠。`);
+  const old=cp(st),nw=cp(st);nw.av=minus(nw.av,v);nw.a[t]=plus(nw.a[t],v);B.set(nw);const r=B.safe();$('rqT').value=t;
+  if(r.ok)return o('',`三關都過。<b>准許。</b>給了之後 Available 剩 ${vp(nw.av)}，仍有安全順序 ${r.s.join(' → ')}。上面的表已更新。`);
+  B.set(old);$('rqT').value=t;o('warn',`前兩關通過，資源其實夠。<b>還是要等：</b>假裝給了之後 Available 剩 ${vp(nw.av)}，${r.l.join('、')} 都可能做不完，狀態不安全，所以還原。`)}
+$('rqGo').onclick=ask;$('rqPre').onclick=e=>{const b=e.target.closest('button');if(!b)return;const[t,v]=bank[bi].r[+b.dataset.i];$('rqT').value=t;$('rqV').value=v;ask()};
+btns($('bPre'),bank.map(b=>b.n),0,setB);setB(0);
+const dAll=[['0 1 0','0 0 0'],['2 0 0','2 0 2'],['3 0 3','0 0 0'],['2 1 1','1 0 0'],['0 0 2','0 0 2']],dets=[{n:'書上例題',o:mk('0 0 0',dAll)},{n:'T2 多要一個 C',o:mk('0 0 0',dAll.map((r,i)=>i===2?[r[0],'0 0 1']:r))}];
+const D=matrix('dBox',true);btns($('dPre'),dets.map(d=>d.n),1,i=>D.set(dets[i].o));D.set(dets[1].o);
+const fdraw=()=>{const m=+$('fm').value,n=+$('fn').value,k=+$('fk').value,u=n*(k-1),ok=m>=u+1;$('fSay').className='say'+(ok?'':' bad');$('fSay').innerHTML=`m = ${m}、n = ${n}、k = ${k}：最壞時大家共拿走 ${n} × ${k-1} = ${u} 個，`+(k>m?`但每條最多要 ${k} 個，超過總數 ${m}，這種需求本來就無法滿足。`:ok?`還剩 ${m-u} 個，<b>一定不會死結</b>。`:`<b>可能死結</b>。至少要 ${u+1} 個才保證安全。`)};for(const i of['fm','fn','fk'])$(i).oninput=fdraw;fdraw();
+
+/* ---------- C programs ---------- */
+const C=[{"f": "abba.c", "tab": "製造死結", "what": "對應原文書圖 8.1。兩條執行緒用相反的順序拿鎖。<code>usleep<\/code> 讓「各拿一把」的時間變長，幾乎每次都會卡住。", "run": "$ gcc -Wall -pthread abba.c -o abba && ./abba\none: got A, want B\ntwo: got B, want A\n（停在這裡，按 Ctrl+C 結束）\n\n# 另開一個終端機，看它卡在哪一行\n$ sudo gdb -p $(pgrep abba) -batch \\\n      -ex \"thread apply all bt\"\nThread 3: one ()  → pthread_mutex_lock (mutex=<B>)\nThread 2: two ()  → pthread_mutex_lock (mutex=<A>)\n（節錄；編譯時加 -g 才看得到行號）\n\n# 拿掉 puts 和 usleep，跑 1000 次\n卡住 35 次", "notes": [["&amp;A", "取變數 A 的位址。鎖要傳位址，函式才能改到<b>同一把<\/b>鎖；直接傳 A 只會複製一份。"], ["void *one(void *arg)", "參數和回傳值都是 <code>void *<\/code>，也就是「指向任何型別的指標」。這是執行緒函式規定的樣子。"], ["pthread_create(&amp;t1, NULL, one, NULL)", "第三個參數 <code>one<\/code> 沒有加括號：傳的是函式本身的位址，不是呼叫它。"], ["pthread_join(t1, NULL)", "等 t1 結束。這裡 t1 永遠不結束，所以 main 也跟著停住。"]], "html": "#include &lt;pthread.h&gt;\n#include &lt;stdio.h&gt;\n#include &lt;unistd.h&gt;\n\npthread_mutex_t A = PTHREAD_MUTEX_INITIALIZER;\npthread_mutex_t B = PTHREAD_MUTEX_INITIALIZER;\n\n<b>void<\/b> *one(<b>void<\/b> *arg)\n{\n    pthread_mutex_lock(&amp;A);\n    puts(\"one: got A, want B\");\n    usleep(1000);               <i>/* 放大出事的時間窗 */<\/i>\n    pthread_mutex_lock(&amp;B);\n    puts(\"one: got both\");\n    pthread_mutex_unlock(&amp;B);\n    pthread_mutex_unlock(&amp;A);\n    <b>return<\/b> <b>NULL<\/b>;\n}\n\n<b>void<\/b> *two(<b>void<\/b> *arg)\n{\n    pthread_mutex_lock(&amp;B);     <i>/* 順序和 one 相反 */<\/i>\n    puts(\"two: got B, want A\");\n    usleep(1000);\n    pthread_mutex_lock(&amp;A);\n    puts(\"two: got both\");\n    pthread_mutex_unlock(&amp;A);\n    pthread_mutex_unlock(&amp;B);\n    <b>return<\/b> <b>NULL<\/b>;\n}\n\n<b>int<\/b> main(<b>void<\/b>)\n{\n    pthread_t t1, t2;\n    setvbuf(stdout, <b>NULL<\/b>, _IOLBF, 0);\n    pthread_create(&amp;t1, <b>NULL<\/b>, one, <b>NULL<\/b>);\n    pthread_create(&amp;t2, <b>NULL<\/b>, two, <b>NULL<\/b>);\n    pthread_join(t1, <b>NULL<\/b>);\n    pthread_join(t2, <b>NULL<\/b>);\n    puts(\"main: finished\");\n    <b>return<\/b> 0;\n}"}, {"f": "transfer.c", "tab": "固定順序", "what": "對應圖 8.7 的轉帳例子，加上固定順序。兩條執行緒反方向各轉一百萬次，不會卡住，總額也不變。把 <code>lock_two<\/code> 裡的交換拿掉再跑，就卡住了。", "run": "$ gcc -Wall -O2 -pthread transfer.c -o transfer\n$ ./transfer\nchecking=3000000 savings=1000000 total=4000000\n\n# 拿掉 if (...) { 交換 } 再跑\n（卡住，沒有輸出）", "notes": [["struct account { ... };", "把鎖和它保護的資料放在一起，看程式的人才知道哪把鎖管什麼。核心也常這樣寫。"], ["x-&gt;lock", "<code>x<\/code> 是指標，用 <code>-&gt;<\/code> 取成員，等於 <code>(*x).lock<\/code>。"], ["(uintptr_t)x", "把位址轉成整數再比大小。C 標準沒有定義兩個不相干指標直接比較的結果，轉成整數比較穩當。"], ["if (x != y)", "自己轉給自己時只鎖一次。一般的 mutex 重複鎖會讓自己卡住，一條執行緒也能死結。"]], "html": "#include &lt;pthread.h&gt;\n#include &lt;stdint.h&gt;\n#include &lt;stdio.h&gt;\n\n<b>struct<\/b> account {\n    pthread_mutex_t lock;\n    <b>long<\/b> balance;\n};\n\n<i>/* 兩把鎖永遠先鎖位址小的那把 */<\/i>\n<b>static<\/b> <b>void<\/b> lock_two(<b>struct<\/b> account *x, <b>struct<\/b> account *y)\n{\n    <b>if<\/b> ((uintptr_t)x &gt; (uintptr_t)y) {\n        <b>struct<\/b> account *tmp = x;\n        x = y;\n        y = tmp;\n    }\n    pthread_mutex_lock(&amp;x-&gt;lock);\n    <b>if<\/b> (x != y)\n        pthread_mutex_lock(&amp;y-&gt;lock);\n}\n\n<b>static<\/b> <b>void<\/b> unlock_two(<b>struct<\/b> account *x, <b>struct<\/b> account *y)\n{\n    pthread_mutex_unlock(&amp;x-&gt;lock);\n    <b>if<\/b> (x != y)\n        pthread_mutex_unlock(&amp;y-&gt;lock);\n}\n\n<b>static<\/b> <b>void<\/b> transfer(<b>struct<\/b> account *from, <b>struct<\/b> account *to, <b>long<\/b> n)\n{\n    lock_two(from, to);\n    from-&gt;balance -= n;\n    to-&gt;balance   += n;\n    unlock_two(from, to);\n}\n\n<b>static<\/b> <b>struct<\/b> account checking = { PTHREAD_MUTEX_INITIALIZER, 2000000 };\n<b>static<\/b> <b>struct<\/b> account savings  = { PTHREAD_MUTEX_INITIALIZER, 2000000 };\n\n<b>static<\/b> <b>void<\/b> *c2s(<b>void<\/b> *arg)\n{\n    <b>for<\/b> (<b>int<\/b> i = 0; i &lt; 1000000; i++)\n        transfer(&amp;checking, &amp;savings, 1);\n    <b>return<\/b> <b>NULL<\/b>;\n}\n\n<b>static<\/b> <b>void<\/b> *s2c(<b>void<\/b> *arg)\n{\n    <b>for<\/b> (<b>int<\/b> i = 0; i &lt; 1000000; i++)\n        transfer(&amp;savings, &amp;checking, 2);\n    <b>return<\/b> <b>NULL<\/b>;\n}\n\n<b>int<\/b> main(<b>void<\/b>)\n{\n    pthread_t t1, t2;\n    pthread_create(&amp;t1, <b>NULL<\/b>, c2s, <b>NULL<\/b>);\n    pthread_create(&amp;t2, <b>NULL<\/b>, s2c, <b>NULL<\/b>);\n    pthread_join(t1, <b>NULL<\/b>);\n    pthread_join(t2, <b>NULL<\/b>);\n    printf(\"checking=%ld savings=%ld total=%ld\\n\",\n           checking.balance, savings.balance,\n           checking.balance + savings.balance);\n    <b>return<\/b> 0;\n}"}, {"f": "trylock.c", "tab": "退讓重試", "what": "對應圖 8.2。拿不到第二把就放掉第一把，隨機等一下再試。書上圖 8.2 寫成 <code>if (pthread_mutex_trylock(...))<\/code>，但成功時回傳的是 0，照抄會<b>剛好相反<\/b>，這裡改成 <code>== 0<\/code>。", "run": "$ gcc -Wall -pthread trylock.c -o trylock\n$ ./trylock\none: got both after 0 retries\ntwo: got both after 1 retries\nmain: finished", "notes": [["pthread_mutex_trylock(...) == 0", "拿到回傳 0，被占用回傳 <code>EBUSY<\/code>（Linux 上是 16）。不會睡著等。"], ["struct job *j = arg;", "把 <code>void *<\/code> 轉回真正的型別。C 不需要寫強制轉型。"], ["pthread_mutex_t *first, *second;", "結構裡存的是「指向鎖的指標」，同一個函式就能用不同順序拿鎖。"], ["rand_r(&amp;j-&gt;seed) % 3000", "隨機等待，避免兩邊同步重試變成活結。每條執行緒用自己的 seed，不共用狀態。"]], "html": "#include &lt;pthread.h&gt;\n#include &lt;stdio.h&gt;\n#include &lt;stdlib.h&gt;\n#include &lt;unistd.h&gt;\n\npthread_mutex_t A = PTHREAD_MUTEX_INITIALIZER;\npthread_mutex_t B = PTHREAD_MUTEX_INITIALIZER;\n\n<b>struct<\/b> job {\n    <b>const<\/b> <b>char<\/b> *name;\n    pthread_mutex_t *first, *second;\n    <b>unsigned<\/b> seed;\n};\n\n<b>void<\/b> *work(<b>void<\/b> *arg)\n{\n    <b>struct<\/b> job *j = arg;\n    <b>int<\/b> retry = 0;\n\n    <b>for<\/b> (;;) {\n        pthread_mutex_lock(j-&gt;first);\n        usleep(1000);\n        <b>if<\/b> (pthread_mutex_trylock(j-&gt;second) == 0)  <i>/* 0 才是成功 */<\/i>\n            <b>break<\/b>;\n        pthread_mutex_unlock(j-&gt;first);             <i>/* 拿不到就全放 */<\/i>\n        retry++;\n        usleep(rand_r(&amp;j-&gt;seed) % 3000);            <i>/* 隨機退避 */<\/i>\n    }\n    printf(\"%s: got both after %d retries\\n\", j-&gt;name, retry);\n    pthread_mutex_unlock(j-&gt;second);\n    pthread_mutex_unlock(j-&gt;first);\n    <b>return<\/b> <b>NULL<\/b>;\n}\n\n<b>int<\/b> main(<b>void<\/b>)\n{\n    <b>struct<\/b> job one = { \"one\", &amp;A, &amp;B, 1 };\n    <b>struct<\/b> job two = { \"two\", &amp;B, &amp;A, 2 };\n    pthread_t t1, t2;\n\n    pthread_create(&amp;t1, <b>NULL<\/b>, work, &amp;one);\n    pthread_create(&amp;t2, <b>NULL<\/b>, work, &amp;two);\n    pthread_join(t1, <b>NULL<\/b>);\n    pthread_join(t2, <b>NULL<\/b>);\n    puts(\"main: finished\");\n    <b>return<\/b> 0;\n}"}, {"f": "banker.c", "tab": "銀行家演算法", "what": "書末程式專題的核心部分，資料用書上例題。輸出和上面互動表格的三個請求一致：准許、資源不夠、不安全。", "run": "$ gcc -Wall banker.c -o banker && ./banker\ninitial safe? 1\nT1 (1,0,2) -> 0\nT4 (3,3,0) -> -1\nT0 (0,2,0) -> -1", "notes": [["const int *x", "只讀不改的陣列參數。陣列傳進函式時會變成指向第一個元素的指標。"], ["leq(need[i], work)", "<code>need<\/code> 是二維陣列，<code>need[i]<\/code> 就是第 i 列，可以當一維陣列傳。"], ["memcpy(work, available, sizeof(work))", "C 的陣列不能用 <code>=<\/code> 複製。<code>sizeof<\/code> 在這裡是整個陣列的位元組數；換成函式參數就只剩指標大小。"], ["(int[]){1,0,2}", "複合字面值：當場做出一個沒有名字的陣列傳進去。"]], "html": "#include &lt;stdbool.h&gt;\n#include &lt;stdio.h&gt;\n#include &lt;string.h&gt;\n\n#define N 5     <i>/* 執行緒數 */<\/i>\n#define M 3     <i>/* 資源種類數 */<\/i>\n\n<b>int<\/b> available[M]     = { 3, 3, 2 };\n<b>int<\/b> maximum[N][M]    = { {7,5,3}, {3,2,2}, {9,0,2}, {2,2,2}, {4,3,3} };\n<b>int<\/b> allocation[N][M] = { {0,1,0}, {2,0,0}, {3,0,2}, {2,1,1}, {0,0,2} };\n<b>int<\/b> need[N][M];\n\n<b>static<\/b> <b>bool<\/b> leq(<b>const<\/b> <b>int<\/b> *x, <b>const<\/b> <b>int<\/b> *y)     <i>/* x &lt;= y ? */<\/i>\n{\n    <b>for<\/b> (<b>int<\/b> j = 0; j &lt; M; j++)\n        <b>if<\/b> (x[j] &gt; y[j])\n            <b>return<\/b> <b>false<\/b>;\n    <b>return<\/b> <b>true<\/b>;\n}\n\n<b>static<\/b> <b>bool<\/b> is_safe(<b>void<\/b>)\n{\n    <b>int<\/b>  work[M];\n    <b>bool<\/b> finish[N] = { <b>false<\/b> };\n    <b>int<\/b>  done = 0;\n\n    memcpy(work, available, <b>sizeof<\/b>(work));\n    <b>for<\/b> (<b>bool<\/b> found = <b>true<\/b>; found; ) {\n        found = <b>false<\/b>;\n        <b>for<\/b> (<b>int<\/b> i = 0; i &lt; N; i++) {\n            <b>if<\/b> (finish[i] || !leq(need[i], work))\n                <b>continue<\/b>;\n            <b>for<\/b> (<b>int<\/b> j = 0; j &lt; M; j++)\n                work[j] += allocation[i][j];\n            finish[i] = found = <b>true<\/b>;\n            done++;\n        }\n    }\n    <b>return<\/b> done == N;\n}\n\n<b>int<\/b> request_resources(<b>int<\/b> i, <b>const<\/b> <b>int<\/b> req[])\n{\n    <b>if<\/b> (!leq(req, need[i]))   <b>return<\/b> -1;    <i>/* 超過宣告的最大值 */<\/i>\n    <b>if<\/b> (!leq(req, available)) <b>return<\/b> -1;    <i>/* 現在不夠，要等 */<\/i>\n\n    <b>for<\/b> (<b>int<\/b> j = 0; j &lt; M; j++) {           <i>/* 先假裝給 */<\/i>\n        available[j]     -= req[j];\n        allocation[i][j] += req[j];\n        need[i][j]       -= req[j];\n    }\n    <b>if<\/b> (is_safe())\n        <b>return<\/b> 0;\n\n    <b>for<\/b> (<b>int<\/b> j = 0; j &lt; M; j++) {           <i>/* 不安全，還原 */<\/i>\n        available[j]     += req[j];\n        allocation[i][j] -= req[j];\n        need[i][j]       += req[j];\n    }\n    <b>return<\/b> -1;\n}\n\n<b>int<\/b> main(<b>void<\/b>)\n{\n    <b>for<\/b> (<b>int<\/b> i = 0; i &lt; N; i++)\n        <b>for<\/b> (<b>int<\/b> j = 0; j &lt; M; j++)\n            need[i][j] = maximum[i][j] - allocation[i][j];\n\n    printf(\"initial safe? %d\\n\", is_safe());\n    printf(\"T1 (1,0,2) -&gt; %d\\n\", request_resources(1, (<b>int<\/b>[]){1,0,2}));\n    printf(\"T4 (3,3,0) -&gt; %d\\n\", request_resources(4, (<b>int<\/b>[]){3,3,0}));\n    printf(\"T0 (0,2,0) -&gt; %d\\n\", request_resources(0, (<b>int<\/b>[]){0,2,0}));\n    <b>return<\/b> 0;\n}"}];
+const showC=i=>{const c=C[i];$('cName').textContent=c.f;$('cCode').innerHTML=c.html;$('cCode').scrollTop=0;$('cWhat').innerHTML=c.what;$('cRun').textContent=c.run;$('cNotes').innerHTML=c.notes.map(([a,b])=>`<dt>${a}</dt><dd>${b}</dd>`).join('')};
+btns($('cTabs'),C.map(c=>c.tab),0,showC);showC(0);
+const copy=(b,src)=>b.onclick=async()=>{const o='複製程式碼';try{await navigator.clipboard.writeText(src.textContent);b.textContent='已複製'}catch{getSelection().selectAllChildren(src);b.textContent='已選取，請按 Ctrl+C'}setTimeout(()=>b.textContent=o,1800)};copy($('cCopy'),$('cCode'));copy($('kCopy'),$('kCode'));
+
+/* ---------- interrupt simulator ---------- */
+let I,im=0;const iNew=()=>I={pc:0,h:0,pend:false,msg:'試著在程式拿著鎖的時候，按「中斷來了」。'};
+const iL=()=>im?['spin_lock_irqsave(&s)','改共用資料','unlock_irqrestore(&s)']:['spin_lock(&s)','改共用資料','spin_unlock(&s)'],iH=['spin_lock(&s)','讀共用資料','spin_unlock(&s)'];
+function drawI(){const st=I.h===1;$('i1').innerHTML=iL().map((l,i)=>`<li class="${i<I.pc?'did':i===I.pc?(st?'':'now'):''}">${l}</li>`).join('');$('i2').innerHTML=iH.map((l,i)=>`<li class="${st&&!i?'stuck':I.h===2?'did':''}">${l}</li>`).join('');
+  $('iStep').disabled=st||I.pc>2;$('iIrq').disabled=st||I.pend||I.h===2;$('iIrq').textContent=st?'空轉中，永遠等不到':I.pend?'中斷排隊中':I.h===2?'處理完了':'中斷來了';$('iSay').innerHTML=I.msg;$('iSay').style.background=st?'#4a1620':'#24272d'}
+$('iStep').onclick=()=>{I.pc++;I.msg=I.pc===1?(im?'關掉這顆 CPU 的中斷，再拿到鎖。現在中斷進不來。':'拿到鎖了，但中斷還開著。'):I.pc===2?'正在改共用資料，鎖還在手上。':'放掉鎖'+(im?'，恢復中斷':'')+'。';if(I.pc===3&&I.pend){I.pend=false;I.h=2;I.msg+=' <b>排隊的中斷這時才進來，順利拿到鎖並處理完。</b>'}drawI()};
+$('iIrq').onclick=()=>{const held=I.pc===1||I.pc===2;if(held&&!im){I.h=1;I.msg='<b>這顆 CPU 卡死了。</b>中斷處理函式一直空轉等鎖，拿著鎖的程式要等中斷結束才能繼續放鎖。自己等自己。'}else if(held){I.pend=true;I.msg='中斷已關閉，所以它先排隊。讓程式繼續走到放鎖。'}else{I.h=2;I.msg='這時鎖是空的，中斷處理函式順利拿到鎖並做完。<b>平常測試多半是這種情況，所以錯誤很難發現。</b>'}drawI()};
+$('iReset').onclick=()=>{iNew();drawI()};btns($('iModes'),['用 spin_lock','用 spin_lock_irqsave'],0,i=>{im=i;iNew();drawI()});iNew();I.pc=1;I.msg='程式剛拿到鎖，中斷還開著。按「中斷來了」看會發生什麼事。';drawI();
+const gh=f=>`<a href="https://github.com/torvalds/linux/blob/v6.6/${f}"><code>${f}</code></a>`;
+$('kTab').innerHTML=[['固定拿鎖順序','<code>double_rq_lock()</code> 要鎖兩個排程佇列時，先比較順序，必要時用 <code>swap()</code> 對調','kernel/sched/core.c'],['用位址決定順序','<code>lock_two_inodes()</code> 鎖兩個同類 inode 時，先鎖位址小的','fs/inode.c'],['先關中斷再拿鎖','<code>__raw_spin_lock_irqsave()</code> 依序關中斷、關搶占、拿鎖','include/linux/spinlock_api_smp.h'],['偵測拿鎖順序','lockdep 把每次拿鎖的先後關係存成圖，出現環就警告','kernel/locking/lockdep.c'],['放棄再重來','<code>ww_mutex</code> 發現可能死結時回傳 <code>-EDEADLK</code>，呼叫者放掉全部的鎖再重拿','Documentation/locking/ww-mutex-design.rst'],['不處理，但提醒','有工作卡在不可中斷的睡眠太久（預設 120 秒），就在核心訊息裡警告','kernel/hung_task.c']].map(r=>`<tr><td><b>${r[0]}</b></td><td>${r[1]}</td><td>${gh(r[2])}</td></tr>`).join('');
+
+/* ---------- quiz ---------- */
+const Q=[
+['資源配置圖上有一個環，環上的 R1 有兩個。可以下什麼結論？',['一定有死結','一定沒有死結','可能有，也可能沒有'],2,'有好幾個相同資源時，環只是必要條件。環外的執行緒可能歸還其中一個，讓環斷開。'],
+['規定所有鎖都要依編號由小到大拿，打破的是哪個條件？',['持有並等待','循環等待','不可搶奪'],1,'執行緒仍然會拿著一把等另一把，只是等待的方向永遠往大的編號走，繞不成圈。'],
+['系統處於不安全狀態，代表什麼？',['系統不能保證大家都做得完','已經有執行緒死結','Available 是 0'],0,'不安全表示找不到安全順序。執行緒如果沒有真的要到最大量，仍可能順利結束。'],
+['3 條執行緒共用同一種資源，每條最多要 4 個。至少要幾個才保證不會死結？',['9 個','10 個','12 個'],1,'最壞時每條拿 3 個，共 9 個。再多 1 個，就有人能湊滿 4 個做完：3 × (4 − 1) + 1 = 10。'],
+['銀行家演算法拒絕了一個請求，但 Available 明明足夠。原因是？',['請求超過 Need','給了之後找不到安全順序','其他執行緒優先權比較高'],1,'超過 Need 會直接回報錯誤，不是等待。這裡是第三關沒過：假裝分配後狀態不安全。'],
+['死結偵測演算法（資源有好幾個時）拿哪個矩陣和 Work 比較？',['Request','Need','Max'],0,'偵測關心的是現在正在等什麼。Need 是將來最多還可能要多少，那是銀行家演算法用的。'],
+['<code>pthread_mutex_trylock()</code> 回傳 0，代表什麼？',['鎖被別人拿走了','成功拿到鎖','發生錯誤'],1,'成功是 0，鎖被占用時是 <code>EBUSY</code>。pthread 函式大多用 0 表示成功，所以條件要寫 <code>== 0</code>。'],
+['一份資料同時被一般核心程式和中斷處理函式修改。一般程式該用哪個？',['mutex_lock()','spin_lock()','spin_lock_irqsave()'],2,'中斷處理函式不能睡，所以 mutex 不行。只用 spin_lock 的話，中斷可能在拿著鎖時進來，讓同一顆 CPU 自己等自己。'],
+['活結和死結最明顯的差別是？',['活結的執行緒還在執行，死結的在睡覺','活結只會影響一條執行緒','活結不需要鎖'],0,'兩者都沒有進度。活結的執行緒不斷重試，所以 CPU 使用率反而可能很高。'],
+['下列哪個動作可以讓死結環裡的一條執行緒立刻恢復？',['提高它的優先權','增加 CPU 核心','終止環裡另一條，收回它的資源'],2,'問題不在搶不到 CPU，而是等的東西沒有人會放。只有讓資源被釋放才有用。']];
+let ans={};try{ans=JSON.parse(localStorage.getItem('os-ch8-quiz')||'{}')||{}}catch{}
+function drawQ(){$('qList').innerHTML=Q.map(([q,o,c,w],i)=>{const a=ans[i];return`<li><p>${i+1}. ${q}</p>${o.map((t,k)=>`<button data-q="${i}" data-k="${k}" ${a===undefined?'':'disabled'} class="${a===undefined?'':k===c?'ok':k===a?'no':''}">${t}</button>`).join('')}${a===undefined?'':`<div class="say" style="margin:0"><b>${a===c?'答對了。':'再想想。'}</b>${w}</div>`}</li>`}).join('');const n=Object.keys(ans).length,r=Q.filter((q,i)=>ans[i]===q[2]).length;$('qScore').textContent=n?`已答 ${n} / ${Q.length} 題，答對 ${r} 題`:`共 ${Q.length} 題`;try{localStorage.setItem('os-ch8-quiz',J(ans))}catch{}}
+$('qList').onclick=e=>{const b=e.target.closest('button');if(!b)return;ans[b.dataset.q]=+b.dataset.k;drawQ()};$('qReset').onclick=()=>{ans={};drawQ()};drawQ();
+
+/* keep typed tables across a new version of the page */
+const hot=window.claude?.hot,snap=()=>({b:B.get(),d:D.get()});
+document.addEventListener('change',()=>hot?.snapshot?.(snap));
+hot?.ready?.(d=>{if(d?.b)B.set(d.b);if(d?.d)D.set(d.d)});
+}
+</script>
+</body>
+</html>
