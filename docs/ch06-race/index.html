@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>作業系統複習：競爭條件與臨界區、Peterson</title>
+<meta name="description" content="親手安排 count++ 和 count-- 的執行順序，檢查 Peterson 解法的所有走法，再用 C 程式看 store buffer 怎麼讓它失效。">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600;700&family=JetBrains+Mono:wght@400;600&family=Noto+Sans+TC:wght@400;500;700;900&display=swap">
+<style>
+/* 主色用鐵路號誌的橘色：臨界區就像單線鐵路，一次只能進一列車 */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#15171b);--soft:light-dark(#f1f2f3,#1e2126);--ink:light-dark(#16181c,#eceef0);--dim:light-dark(#565c64,#a9b0b9);--line:light-dark(#cfd3d8,#3b4048);--key:light-dark(#a84400,#ffa35c);--stop:light-dark(#c8102e,#ff6b7d);--t1:light-dark(#1257e0,#86b4ff);--t2:light-dark(#00776a,#52d3bf);--warn:light-dark(#ffc933,#8a6400);--stopbg:light-dark(#fde3e6,#4a1620)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}html{scroll-padding-top:64px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 Barlow,"Noto Sans TC",sans-serif;overflow-x:clip}
+.band{padding:clamp(32px,5vw,64px) max(16px,calc((100% - 1160px)/2),4vw);background:var(--bg);color:var(--ink)}.soft{background:var(--soft)}.night{color-scheme:dark;background:#15171b}
+h1,h2,h3{line-height:1.15;margin:0;font-weight:900}h1{font-size:clamp(34px,6vw,52px)}h2{font-size:clamp(26px,4vw,36px);margin-bottom:10px}h3{font-size:19px;line-height:1.4;margin:26px 0 6px}
+p{margin:0 0 12px;max-width:44em}.src{color:var(--dim);font-size:14px}a{color:inherit;text-underline-offset:3px}
+pre,code,.mono{font-family:"JetBrains Mono",Consolas,monospace}code{font-size:.92em;overflow-wrap:anywhere}pre{margin:0;font-size:13.5px;line-height:1.6}pre,.scroll{overflow-x:auto}
+button,input,select{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:6px;min-height:44px;padding:6px 14px}
+button{cursor:pointer;font-weight:700}button:hover:not(:disabled){border-color:var(--ink)}button:disabled{opacity:.42;cursor:default}button[aria-pressed=true]{background:var(--key);color:var(--bg);border-color:var(--key)}
+:focus-visible{outline:3px solid var(--t1);outline-offset:2px}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0}.row label{display:inline-flex;gap:8px;align-items:center}
+.say{background:var(--soft);padding:12px 16px;border-radius:6px;min-height:54px;margin:12px 0}.soft .say,.soft .note{background:var(--bg)}.say.bad,.soft .say.bad{background:var(--stopbg)}.say.warn,.soft .say.warn{background:var(--warn);color:light-dark(#16181c,#fff)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:28px;align-items:start}
+.note{background:var(--soft);padding:14px 18px;border-radius:6px;margin:16px 0}.note p:last-child{margin:0}
+ol,ul{max-width:44em}
+table{border-collapse:collapse;width:100%}th,td{text-align:start;vertical-align:top;padding:10px 12px 10px 0;border-bottom:1px solid var(--line)}th{font-weight:700}
+input[type=range]{padding:0;vertical-align:middle;accent-color:var(--key)}svg{display:block;width:100%;height:auto}svg text{font-family:Barlow,"Noto Sans TC",sans-serif;font-weight:700}
+@media(max-width:600px){.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:6em}.stack td::before{content:attr(data-l);float:inline-start;width:5.6em;margin-inline-start:-6em;color:var(--dim)}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+.hero{background:var(--soft);padding-top:clamp(22px,3.5vw,44px)}.hero>p{font-size:18px;max-width:40em}
+.panel{background:var(--bg);color:var(--ink);border-radius:10px;padding:clamp(12px,2vw,24px);margin-top:20px}.panel .say{background:var(--soft)}.panel .say.bad{background:var(--stopbg)}.panel .say.warn{background:var(--warn)}
+.sim{display:grid;grid-template-columns:1fr 1fr 1.3fr;gap:18px;align-items:start}
+.lane h3{margin:0 0 6px;color:var(--c)}.lane ol{list-style:none;margin:0 0 10px;padding:0;font:600 14px/1.3 "JetBrains Mono",monospace}
+.lane li{padding:7px 8px;border-radius:4px;color:var(--dim);overflow-wrap:anywhere}.lane li.did{color:var(--ink)}.lane li.now{background:var(--c);color:var(--bg)}.lane li.stuck{background:var(--stop);color:var(--bg)}.lane li.cs{box-shadow:inset 4px 0 0 var(--key)}
+.lane button{width:100%;border-color:var(--c);padding-inline:6px;margin-bottom:8px}
+@media(max-width:760px){.sim{grid-template-columns:1fr 1fr;gap:12px}.sim figure{grid-column:1/-1;width:100%}.lane ol{font-size:13px}.lane li{padding-inline:6px}}
+.bars{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;align-items:center;margin:0 0 4px}.bars .mono{font-weight:600;text-align:end}.bars div{display:flex;gap:8px;align-items:center}.bars i{display:block;height:20px;border-radius:3px;background:var(--stop);min-width:3px}.bars i.ok{background:var(--t2)}.bars span{flex:none;font-size:15px}
+.mem{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.mem div{border:2px solid var(--ink);border-radius:6px;padding:8px 4px;text-align:center}.mem small{display:block;font:600 14px/1.4 "JetBrains Mono",monospace;color:var(--dim)}.mem b{font:600 19px/1.4 "JetBrains Mono",monospace}
+.buf{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.buf div{border:2px dashed var(--c);border-radius:6px;padding:8px;font-size:14px;min-height:96px}.buf code{display:block}
+.chk{list-style:none;padding:0;margin:0}.chk li{display:grid;grid-template-columns:7em 1fr;gap:4px 12px;padding:8px 0;border-bottom:1px solid var(--line)}.chk .n{color:var(--stop);font-weight:700}.chk .y{color:var(--t2);font-weight:700}
+
+nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}nav div{display:flex;gap:4px;padding:4px max(12px,calc((100% - 1160px)/2));overflow-x:auto}
+nav a:first-child{margin-inline-start:-7px}nav a{flex:none;padding:9px 11px;text-decoration:none;font-weight:700;font-size:15px}nav a:hover{text-decoration:underline}
+
+.code{background:light-dark(#f1f2f3,#0d0e11);border-radius:8px;padding:14px 16px;max-height:600px;overflow:auto}.soft .code{background:light-dark(#fff,#0d0e11)}.code i{font-style:normal;color:light-dark(#4b6b3c,#9cc98a)}.code b{font-weight:600;color:var(--t1)}
+.out{background:#15171b;color:#e6e8ea;border-radius:8px;padding:12px 16px;margin:8px 0 14px}.night .out{background:#0d0e11}
+dl{margin:0}dt{font-family:"JetBrains Mono",monospace;font-weight:600;font-size:14px;margin-top:10px;overflow-wrap:anywhere}dd{margin:2px 0 0}
+.cgrid{display:grid;grid-template-columns:1.25fr 1fr;gap:28px;align-items:start}@media(max-width:760px){.cgrid{grid-template-columns:1fr}}
+details{margin:14px 0}summary{cursor:pointer;font-weight:700;padding:10px 0;min-height:44px}
+#qList{list-style:none;margin:0;padding:0;max-width:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:32px 40px}#qList p{font-weight:700}
+#qList button{display:block;width:100%;text-align:start;margin-bottom:8px;font-weight:500}#qList button.ok{border-color:var(--t2);box-shadow:inset 0 0 0 1.5px var(--t2);opacity:1}#qList button.no{border-color:var(--stop);box-shadow:inset 0 0 0 1.5px var(--stop);opacity:1}
+footer{background:var(--soft)!important}footer p{max-width:60em}
+</style>
+</head>
+<body>
+<header class="band hero" id="top">
+  <a href="../index.html" style="display:inline-block;padding:9px 0;margin-bottom:6px;font-weight:700">← 主題選單</a>
+  <h1>競爭條件與臨界區</h1>
+  <p style="margin-top:12px">生產者做 <code>count++</code>，消費者做 <code>count--</code>。一加一減應該不變，但現在兩邊都算好了，還沒寫回。你來決定誰先寫。</p>
+  <div class="panel">
+    <div class="row" id="rModes" style="margin-top:0"></div>
+    <div class="sim">
+      <div class="lane" style="--c:var(--t1)"><h3>生產者 <span id="rIt0"></span></h3><ol id="rL0"></ol><button id="rS0"></button></div>
+      <div class="lane" style="--c:var(--t2)"><h3>消費者 <span id="rIt1"></span></h3><ol id="rL1"></ol><button id="rS1"></button></div>
+      <figure style="margin:0"><svg id="rG" viewBox="0 0 320 230" role="img" aria-label="記憶體與暫存器目前的值"></svg></figure>
+    </div>
+    <div class="say" id="rSay" aria-live="polite"></div>
+    <div class="row"><button id="rUndo">上一步</button><button id="rReset">從頭開始</button><button id="rAll">算出所有交錯</button><button id="rMany">隨機排程 1000 次</button></div>
+    <div class="row" style="margin-bottom:0"><label>count 起始值 <input type="range" id="rC" min="0" max="9" value="5"><b class="mono" id="rCv">5</b></label><label>每邊做幾次 <input type="range" id="rK" min="1" max="3" value="1"><b class="mono" id="rKv">1</b></label></div>
+    <div id="rOut" aria-live="polite"></div>
+  </div>
+</header>
+
+<nav aria-label="本章段落"><div>
+<a href="#race">競爭條件</a><a href="#cs">臨界區</a><a href="#irq">關中斷</a><a href="#peterson">Peterson</a><a href="#reorder">重排</a><a href="#c-code">自己寫 C</a><a href="#kernel">Linux 核心</a><a href="#try">換你做</a><a href="#quiz">測驗</a>
+</div></nav>
+
+<section class="band" id="race">
+  <h2>count++ 是三個動作，不是一個</h2>
+  <div class="two"><div>
+  <p>值放在記憶體裡，運算卻在處理器裡做：先讀進來，加一，再寫回去。就算編譯成一個 <code>add</code> 指令，硬體內部還是這三步，多核心時一樣會被插進來。中間任何一刻都可能換別人執行，或者別人正在另一顆核心上同時做。</p>
+  <p>兩邊都讀到 5，一邊算出 6，一邊算出 4。後寫的人蓋掉先寫的人，其中一次更新就<b>不見了</b>。</p>
+  <p><b>競爭條件</b>（race condition）：好幾個行程同時存取同一份資料，而且結果取決於誰先誰後。</p>
+  </div><div>
+  <p><b>race.c 的 count++，用 objdump 看到的指令</b></p>
+  <pre class="out" tabindex="0">mov  0x2e33(%rip),%eax   # 讀 count
+add  $0x1,%eax           # 暫存器加一
+mov  %eax,0x2e2a(%rip)   # 寫回 count</pre>
+  <p class="src">gcc 15.2、x86-64、沒有開最佳化。井字號後面的中文是另外加的說明。</p>
+  </div></div>
+  <h3>「跑起來是對的」不能證明沒有競爭</h3>
+  <p>同一支 race.c，只改次數或編譯選項，結果就像是好了：</p>
+  <table class="stack"><thead><tr><th>怎麼跑</th><th>三次的 count</th><th>為什麼</th></tr></thead><tbody>
+  <tr><td>每邊一百萬次</td><td class="mono">-673773、474281、-327749</td><td>兩條執行緒長時間重疊，更新一直互相蓋掉</td></tr>
+  <tr><td>每邊 100 次</td><td class="mono">5、5、5</td><td>太短了，很可能第一條做完，第二條才開始</td></tr>
+  <tr><td>加上 <code>-O2</code></td><td class="mono">5、5、5</td><td>編譯器把整個迴圈合成一次 <code>add</code>，出事的空隙變得極小，但沒有消失</td></tr>
+  <tr><td>綁在一顆 CPU，每邊一億次</td><td class="mono">-1341156、5967620、9639368</td><td>沒有真正同時執行，光是被搶占就足以出錯</td></tr>
+  </tbody></table>
+  <p class="src" style="margin-top:12px">原文書 §6.1，p.257–260。表格是 race.c 在 WSL2 實際執行的結果。</p>
+</section>
+
+<section class="band soft" id="cs">
+  <h2>臨界區：一次只准一個人進去</h2>
+  <p>會存取共用資料的那段程式叫<b>臨界區</b>（critical section）。每個行程進去前要先申請，出來後要交還，所以程式分成四段：</p>
+  <p class="mono" style="font-size:15px">進入區 entry → 臨界區 critical → 離開區 exit → 其餘區 remainder → 回到進入區</p>
+  <div class="two">
+    <svg id="rail" viewBox="0 0 420 270" role="img" aria-label="兩條鐵路共用一段單線"></svg>
+    <div>
+      <p><b>單線鐵路就是臨界區。</b>看看三個條件各自防的是什麼：</p>
+      <div id="railBtns" style="display:grid;gap:8px"></div>
+      <div class="say" id="railSay" aria-live="polite"></div>
+    </div>
+  </div>
+  <table class="stack" style="margin-top:20px"><thead><tr><th>條件</th><th>意思</th><th>常見誤會</th></tr></thead><tbody>
+  <tr><td><b>互斥</b> mutual exclusion</td><td>有人在臨界區時，其他人都不能在裡面</td><td>只做到互斥還不夠。誰都不放進去，也算互斥</td></tr>
+  <tr><td><b>進展</b> progress</td><td>裡面沒人、又有人想進去時，只由想進去的人決定，而且不能無限拖延</td><td>還待在其餘區、不想進去的人，不可以擋住別人</td></tr>
+  <tr><td><b>有限等待</b> bounded waiting</td><td>從我提出申請到我進去，別人插隊的次數有上限</td><td>這裡算的是次數，不是秒數</td></tr>
+  </tbody></table>
+  <p style="margin-top:12px">可以假設每個行程都會前進，但<b>不能假設誰比較快</b>。「另一邊應該早就做完了」不是理由。</p>
+  <p class="src">原文書 §6.2，p.260–261。鐵路圖是這裡另外畫的比喻。</p>
+</section>
+
+<section class="band" id="irq">
+  <h2>關中斷，只管得住自己這顆 CPU</h2>
+  <p>單核心上，行程會被換掉，是因為中斷進來、排程器接手。改共用資料前先關中斷，就不會有人插進來。回到最上面的模擬器，切到「關中斷，單核心」和「關中斷，兩顆核心」，各按一次「算出所有交錯」。</p>
+  <p>兩顆核心時，另一顆根本不需要中斷就能碰到同一塊記憶體，所以<b>每一顆都關了中斷，還是會錯</b>。</p>
+  <h3>核心能不能在核心模式被搶占</h3>
+  <table class="stack"><thead><tr><th>種類</th><th>行程在核心模式執行時</th><th>好處</th><th>要注意</th></tr></thead><tbody>
+  <tr><td><b>不可搶占</b> nonpreemptive</td><td>一直跑到離開核心模式、睡著，或自己讓出 CPU</td><td>核心資料大致不會被另一個行程改到一半</td><td>書上的理由是同一時間只有一個行程在核心裡。多核心時這個前提不成立，中斷處理函式也照樣會進來</td></tr>
+  <tr><td><b>可搶占</b> preemptive</td><td>隨時可能換成別的行程</td><td>反應快，適合即時工作</td><td>共用資料都要明確保護</td></tr>
+  </tbody></table>
+  <p class="src" style="margin-top:12px">原文書 §6.2，p.261–262。「要注意」欄對多核心與中斷的補充不是書上原文。</p>
+</section>
+
+<section class="band soft" id="peterson">
+  <h2>Peterson：先舉手，再禮讓</h2>
+  <p>只用一般的讀和寫，就讓兩個行程輪流進臨界區。<code>flag[i]</code> 表示「我想進去」，<code>turn</code> 表示「如果都想進去，讓誰先」。每個人都把 <code>turn</code> 設成<b>對方</b>。兩邊同時寫，最後只會留下一個值，所以只有一邊要等。</p>
+  <p>其他幾種是常見的改壞方式。自己排出錯誤，或按「檢查所有走法」讓程式找出最短的反例。</p>
+  <div class="panel">
+    <div class="row" id="pModes" style="margin-top:0"></div>
+    <p id="pWhat"></p>
+    <div class="sim">
+      <div class="lane" style="--c:var(--t1)"><h3>P0</h3><ol id="pL0"></ol><button id="pS0"></button><button id="pF0">P0 的寫入送到記憶體</button></div>
+      <div class="lane" style="--c:var(--t2)"><h3>P1</h3><ol id="pL1"></ol><button id="pS1"></button><button id="pF1">P1 的寫入送到記憶體</button></div>
+      <figure style="margin:0"><div class="mem" id="pMem"></div><div class="buf" id="pBuf"></div>
+      <div class="say" id="pSay" aria-live="polite"></div></figure>
+    </div>
+    <div class="row"><button id="pUndo">上一步</button><button id="pReset">從頭開始</button><button id="pChk">檢查所有走法</button></div>
+    <div id="pOut" aria-live="polite"></div>
+    <p class="src" style="margin:10px 0 0">橘色邊是臨界區。<code>while</code> 的兩個讀取在這裡簡化成一步。</p>
+  </div>
+  <h3>為什麼它是對的</h3>
+  <ul>
+    <li><b>互斥：</b>兩邊都在裡面的話，兩個 flag 都是 true，那麼 P0 要 turn 是 0 才進得去，P1 要 turn 是 1 才進得去。turn 不可能同時是兩個值。</li>
+    <li><b>進展：</b>對方在其餘區時 flag 是 false，擋不住我。兩邊都想進去時，turn 一定讓其中一邊通過。</li>
+    <li><b>有限等待：</b>對方出來後想再進去，得先把 turn 設成我，所以我在迴圈裡等的時候，最多被插隊一次。</li>
+  </ul>
+  <p style="margin-top:12px">這份證明有個沒寫出來的前提：<b>每個寫入馬上被所有人看到，而且照程式的順序</b>。現代處理器和編譯器都不保證。</p>
+  <p class="src">原文書 §6.3，p.262–265，圖 6.3、6.4。store buffer 的模擬是依 §6.3 的說明另外加的。</p>
+</section>
+
+<section class="band" id="reorder">
+  <h2>重排：單獨看都沒錯，合起來就錯</h2>
+  <p>執行緒 1 等 <code>flag</code> 變成 true 就印出 <code>x</code>；執行緒 2 先寫 <code>x = 100</code>，再寫 <code>flag = true</code>。兩個變數看起來沒有關係，所以處理器或編譯器可以對調。勾選對調，看會印出什麼：</p>
+  <div class="row"><button id="m1" aria-pressed="false">執行緒 1 先讀 x</button><button id="m2" aria-pressed="false">執行緒 2 先寫 flag</button></div>
+  <div class="two"><div class="scroll"><table><thead><tr><th>執行順序</th><th>印出</th></tr></thead><tbody id="mpT"></tbody></table></div><div class="say" id="mpSay" aria-live="polite" style="margin-top:0"></div></div>
+  <h3>哪些順序可能被處理器對調</h3>
+  <table class="stack"><thead><tr><th>先 → 後</th><th>x86-64</th><th>ARMv8</th><th>會弄壞什麼</th></tr></thead><tbody>
+  <tr><td>寫 → 寫</td><td>不會</td><td>會</td><td>上面的執行緒 2</td></tr>
+  <tr><td>讀 → 讀</td><td>不會</td><td>會</td><td>上面的執行緒 1</td></tr>
+  <tr><td><b>寫 → 讀</b></td><td><b>會</b></td><td>會</td><td><b>Peterson：</b>先寫自己的 flag，再讀對方的 flag</td></tr>
+  </tbody></table>
+  <p style="margin-top:12px">這是指一般記憶體上、位址不同而且沒有相依性的存取。編譯器則是三種都可能對調，不管哪一種處理器。</p>
+  <p class="src">原文書 §6.3，p.264–265。書上沒有分處理器；表格可對照核心 6.6 的 <code>__smp_wmb()</code>、<code>__smp_rmb()</code>：在 x86 只擋編譯器，在 arm64 要用 <code>dmb</code> 指令。</p>
+</section>
+
+<section class="band soft" id="c-code">
+  <h2>自己寫一次：撞見競爭，再撞見重排</h2>
+  <p>三支程式都能在 WSL2 的 Ubuntu 編譯。輸出來自 4 核心 8 執行緒的 Intel i5-11300H，數字在你的電腦上會不同。</p>
+  <div class="row" id="cTabs"></div>
+  <div class="cgrid">
+    <div><div class="row" style="justify-content:space-between;margin-top:0"><b class="mono" id="cName"></b><button id="cCopy">複製程式碼</button></div><pre class="code" id="cCode" tabindex="0"></pre></div>
+    <div><p id="cWhat"></p><b>編譯與執行</b><pre class="out" id="cRun" tabindex="0"></pre><b>這支程式用到的 C</b><dl id="cNotes"></dl></div>
+  </div>
+</section>
+
+<section class="band night" id="kernel">
+  <h2>Linux 核心：同樣的問題在哪裡出現</h2>
+  <div class="cgrid"><div>
+  <p>書上用「兩個 fork() 拿到同一個 PID」當例子。6.6 沒有 <code>next_available_pid</code> 這個變數，PID 由 <code>alloc_pid()</code> 從一棵以數字為索引的樹（idr）裡挑。挑號碼和登記是同一個臨界區，由 <code>pidmap_lock</code> 保護：</p>
+  <pre class="code" tabindex="0">spin_lock_irq(&amp;pidmap_lock);           <i>/* 進入區 */</i>
+...
+nr = idr_alloc_cyclic(&amp;tmp-&gt;idr, <b>NULL</b>, pid_min,
+                      pid_max, GFP_ATOMIC);
+...
+spin_unlock_irq(&amp;pidmap_lock);         <i>/* 離開區 */</i></pre>
+  <p class="src" style="margin-top:8px">節錄自 <a href="https://github.com/torvalds/linux/blob/v6.6/kernel/pid.c#L212"><code>kernel/pid.c</code> 第 212–239 行</a>，中文註解是另外加的。</p>
+  </div><div>
+  <p><b>它關中斷不是為了互斥。</b>互斥靠的是 spinlock。依原始碼的註解，關中斷是為了避免死結：這顆 CPU 拿著 <code>pidmap_lock</code> 時，中斷進來要拿 <code>tasklist_lock</code>；另一顆 CPU 卻拿著 <code>tasklist_lock</code> 在等 <code>pidmap_lock</code>。這是<a href="../ch08-deadlock/index.html#conditions">死結那一頁</a>講的循環等待。</p>
+  <p><b>和書上不同：</b>書上說多處理器關中斷要通知所有處理器，所以很慢。Linux 的 <code>local_irq_disable()</code> 只關自己這顆，在 x86 就是一個 <code>cli</code> 指令，不通知別人，也因此不能拿來防別顆 CPU。</p>
+  </div></div>
+  <h3>這一頁的觀念，在 6.6 原始碼的哪裡</h3>
+  <table class="stack"><thead><tr><th>觀念</th><th>核心的做法</th><th>檔案</th></tr></thead><tbody id="kTab"></tbody></table>
+  <h3>核心會用 Peterson 嗎</h3>
+  <p>一般程式碼不用。它只管兩個行程，又需要完整的記憶體屏障，不如直接用硬體的原子指令。但有一個很接近的例子：32 位元 ARM 的 <b>vlock</b>（voting lock）。叢集剛上電、快取還沒一致時，一般的 spinlock 不能用，它就只靠「寫一個位置是原子的」來選出一顆 CPU。</p>
+  <p>想法和 <code>turn</code> 一樣：大家都寫同一個變數，<b>最後留下的值決定贏家</b>。差別是它可以多顆一起搶，但核心文件明說不保證公平，也就是不提供有限等待。</p>
+  <p class="src">這一段只對照了原始碼，沒有載入核心模組，也沒有實際執行 KCSAN。原文書 §6.1–6.2，p.257–262。</p>
+</section>
+
+<section class="band" id="try">
+  <h2>換你做：不用 mutex，修好 race.c</h2>
+  <p>用 Peterson 保護 <code>count++</code> 和 <code>count--</code>，讓每邊一百萬次之後 count 一定是 5。生產者是 0 號，消費者是 1 號。<code>count</code> 本身維持普通的 <code>int</code>。</p>
+  <details><summary>提示</summary><ul>
+    <li>寫兩個函式：<code>enter(int i)</code> 和 <code>leave(int i)</code>，<code>j</code> 就是 <code>1 - i</code>。</li>
+    <li><code>flag</code> 和 <code>turn</code> 宣告成 <code>atomic_int</code>，用 <code>atomic_store()</code> 和 <code>atomic_load()</code>。名字沒有 <code>_explicit</code> 的版本，預設就是最嚴格的順序。</li>
+    <li>先舉手，再禮讓。順序寫反會怎樣？上面的模擬器試過了。</li>
+  </ul></details>
+  <details id="ansBox"><summary>參考解答 race_fixed.c</summary>
+    <div class="cgrid"><div><div class="row" style="justify-content:space-between;margin-top:0"><b class="mono">race_fixed.c</b><button id="aCopy">複製程式碼</button></div><pre class="code" id="aCode" tabindex="0">#include &lt;pthread.h&gt;
+#include &lt;stdatomic.h&gt;
+#include &lt;stdio.h&gt;
+
+#define N 1000000
+
+<b>static</b> <b>int</b> count = 5;              <i>/* 還是普通的 int */</i>
+<b>static</b> atomic_int flag[2];
+<b>static</b> atomic_int turn;
+
+<b>static</b> <b>void</b> enter(<b>int</b> i)
+{
+    <b>int</b> j = 1 - i;
+
+    atomic_store(&amp;flag[i], 1);     <i>/* 沒有 _explicit：預設 seq_cst */</i>
+    atomic_store(&amp;turn, j);
+    <b>while</b> (atomic_load(&amp;flag[j]) &amp;&amp; atomic_load(&amp;turn) == j)
+        ;
+}
+
+<b>static</b> <b>void</b> leave(<b>int</b> i)
+{
+    atomic_store(&amp;flag[i], 0);
+}
+
+<b>static</b> <b>void</b> *producer(<b>void</b> *arg)
+{
+    <b>for</b> (<b>long</b> i = 0; i &lt; N; i++) {
+        enter(0);
+        count++;
+        leave(0);
+    }
+    <b>return</b> <b>NULL</b>;
+}
+
+<b>static</b> <b>void</b> *consumer(<b>void</b> *arg)
+{
+    <b>for</b> (<b>long</b> i = 0; i &lt; N; i++) {
+        enter(1);
+        count--;
+        leave(1);
+    }
+    <b>return</b> <b>NULL</b>;
+}
+
+<b>int</b> main(<b>void</b>)
+{
+    pthread_t p, c;
+
+    pthread_create(&amp;p, <b>NULL</b>, producer, <b>NULL</b>);
+    pthread_create(&amp;c, <b>NULL</b>, consumer, <b>NULL</b>);
+    pthread_join(p, <b>NULL</b>);
+    pthread_join(c, <b>NULL</b>);
+    printf("count=%d (should be 5)\n", count);
+    <b>return</b> 0;
+}</pre></div>
+    <div><b>編譯與執行</b><pre class="out" tabindex="0">$ gcc -Wall -Wextra -Wno-unused-parameter \
+      -pthread -O2 race_fixed.c -o race_fixed
+$ ./race_fixed        # 連跑三次
+count=5 (should be 5)
+count=5 (should be 5)
+count=5 (should be 5)</pre>
+    <p><b>再改一步：</b>把全部的存取改成 <code>_explicit</code> 版，寫用 <code>memory_order_release</code>，讀用 <code>memory_order_acquire</code>，次數改成五百萬。實際跑五次：</p>
+    <pre class="out" tabindex="0">count=-444  count=29  count=-88
+count=-130  count=-150</pre>
+    <p>acquire／release 沒有禁止「先寫、後讀」對調，而 Peterson 需要的正好是這一種。</p>
+    <p><b>改成順序寫反：</b>存取都維持最嚴格的版本，只把 <code>flag</code> 和 <code>turn</code> 兩行對調，次數也是五百萬：</p>
+    <pre class="out" tabindex="0">count=-22  count=-2250  count=-1216
+count=-3055  count=-1647</pre></div></div>
+  </details>
+</section>
+
+<section class="band soft" id="quiz">
+  <h2>測驗</h2>
+  <div class="row"><b id="qScore" aria-live="polite"></b><button id="qReset">全部重做</button></div>
+  <ol id="qList"></ol>
+</section>
+
+<footer class="band">
+  <h2>內容來源</h2>
+  <p>主要依據：Silberschatz、Galvin、Gagne，<i>Operating System Concepts</i> 第 10 版 §6.1–6.3，p.257–265。說明是重新撰寫的，圖也重新設計，段落旁標了書上頁碼。</p>
+  <p>主題安排參考：<a href="https://www.mropengate.com/2015/01/operating-system-ch6-synchronization.html">Mr. Opengate〈Ch6 同步〉</a>。沒有使用該站的圖片。</p>
+  <p style="margin:0">核心原始碼依據：<a href="https://github.com/torvalds/linux/tree/v6.6">Linux v6.6</a>。程式在 WSL2 Ubuntu、gcc 15.2、x86-64 上執行；沒有在 ARM 上測過。</p>
+</footer>
+
+<script>
+{
+const $=i=>document.getElementById(i),J=JSON.stringify,cp=o=>JSON.parse(J(o));
+const btns=(el,list,cur,fn)=>{el.innerHTML=list.map((t,i)=>`<button data-i="${i}" aria-pressed="${i===cur}">${t}</button>`).join('');el.onclick=e=>{const b=e.target.closest('button');if(!b)return;[...el.children].forEach(x=>x.setAttribute('aria-pressed',x===b));fn(+b.dataset.i)}};
+const lab=c=>{const hd=[...c.tHead.rows[0].cells].map(x=>x.textContent);for(const r of c.tBodies[0].rows)[...r.cells].forEach((d,i)=>d.dataset.l=hd[i])};
+
+/* ---------- count++ / count-- ---------- */
+const RM=['沒有保護','用鎖包起來','關中斷，單核心','關中斷，兩顆核心'],NM=['生產者','消費者'];
+const body=m=>m===0?['LD','OP','ST']:m===1?['LK','LD','OP','ST','UL']:['LK','LD','OP','ST','UL'];
+const rTxt=(m,i,o)=>({LD:`r${i+1} = count`,OP:`r${i+1} = r${i+1} ${i?'-':'+'} 1`,ST:`count = r${i+1}`,LK:m===1?'lock()':'關中斷',UL:m===1?'unlock()':'開中斷'}[o]);
+const rNew=(m,k,c)=>({m,k,c0:c,count:c,pc:[0,0],r:[null,null],own:[0,0],dn:[0,0]});
+const rOp=(s,i)=>{const b=body(s.m);return s.pc[i]>=b.length*s.k?null:b[s.pc[i]%b.length]};
+/* 回傳擋住的原因，沒有被擋就是空字串 */
+const rBlock=(s,i)=>{const o=rOp(s,i);if(!o)return'done';if(s.m===1&&o==='LK'&&s.own[1-i])return'等鎖';if(s.m===2&&s.own[1-i])return'中斷關著，換不過來';return''};
+function rStep(s,i){const o=rOp(s,i),n=NM[i],r='r'+(i+1);let t='';
+  if(o==='LD'){s.r[i]=s.count;t=`${n}把 count 讀進 ${r}，讀到 ${s.count}。`}
+  else if(o==='OP'){s.r[i]+=i?-1:1;t=`${n}在暫存器裡算出 ${s.r[i]}，記憶體還沒變。`}
+  else if(o==='ST'){const old=s.count;s.count=s.r[i];s.dn[i]++;t=`${n}把 ${s.r[i]} 寫回 count，蓋掉原本的 ${old}。`}
+  else if(o==='LK'){s.own[i]=1;t=s.m===1?`${n}拿到鎖，進入臨界區。`:`${n}關掉自己這顆 CPU 的中斷。`}
+  else{s.own[i]=0;t=s.m===1?`${n}放掉鎖。`:`${n}打開中斷。`}
+  s.pc[i]++;return t}
+const rGood=s=>s.c0+s.dn[0]-s.dn[1],rEnd=s=>!rOp(s,0)&&!rOp(s,1);
+let R,rH=[],rMsg='';
+function drawR(){
+  const b=body(R.m),end=rEnd(R);
+  for(const i of[0,1]){const o=rOp(R,i),bl=rBlock(R,i),at=R.pc[i]%b.length;
+    $('rL'+i).innerHTML=b.map((x,n)=>`<li class="${!o||n<at?'did':n===at?(bl?'stuck':'now'):''}${R.m&&n&&n<4?' cs':''}">${rTxt(R.m,i,x)}</li>`).join('');
+    $('rIt'+i).textContent=R.k>1?`${Math.min(Math.floor(R.pc[i]/b.length)+1,R.k)}/${R.k}`:'';
+    $('rS'+i).disabled=!!bl;$('rS'+i).textContent=bl==='done'?'做完了':bl||`${NM[i]}執行一行`}
+  const box=(x,y,w,h,c,t,v,d)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="7" fill="var(--bg)" stroke="${c}" stroke-width="3" ${d?'stroke-dasharray="6 5"':''}/><text x="${x+w/2}" y="${y+24}" text-anchor="middle" font-size="16" fill="${c}">${t}</text><text x="${x+w/2}" y="${y+h-16}" text-anchor="middle" font-size="32" fill="var(--ink)">${v}</text>`;
+  const bad=R.count!==rGood(R),mid=R.dn[0]!==R.dn[1];
+  $('rG').innerHTML=box(85,8,150,84,bad?'var(--stop)':'var(--ink)','記憶體 count',R.count)+`<path d="M85 92L60 138M235 92L260 138" stroke="var(--line)" stroke-width="3"/>`+box(8,138,112,76,'var(--t1)','暫存器 r1',R.r[0]??'–',1)+box(200,138,112,76,'var(--t2)','暫存器 r2',R.r[1]??'–',1);
+  let h=rMsg,c='';
+  if(end){c=bad?'bad':'';h+=bad?` <b>兩邊都做完，count 是 ${R.count}，應該是 ${rGood(R)}。</b>有更新被蓋掉了。`:` <b>兩邊都做完，count 是 ${R.count}，正確。</b>`+(R.m===0?'換個順序就不一定了。':R.m===3?'這次剛好沒重疊。':'')}
+  else if(!bad&&R.m%3===0&&rOp(R,0)==='ST'&&rOp(R,1)==='ST'&&R.pc[0]===R.pc[1]){h+=` <b>記憶體還是 ${R.count}，但兩邊手上是 ${R.r[0]} 和 ${R.r[1]}。</b>不管誰先寫，結果都會錯。`;c='warn'}
+  else if(bad){h+=` 照已經完成的次數，count 應該是 ${rGood(R)}，<b>現在是 ${R.count}</b>。`;c='warn'}
+  $('rSay').innerHTML=h;$('rSay').className='say '+c;$('rUndo').disabled=!rH.length}
+const rInit=(m,start)=>{R=rNew(m,+$('rK').value,+$('rC').value);rH=[];rMsg='選一邊，執行它的下一行。';$('rOut').innerHTML='';if(start)for(const i of start){rH.push([cp(R),rMsg]);rMsg=rStep(R,i)}drawR()};
+const open=m=>rInit(m,R0k()===1?[[0,0,1,1],[0,0,0],[0,0,0],[0,0,0,1,1,1]][m]:null),R0k=()=>+$('rK').value;
+for(const i of[0,1])$('rS'+i).onclick=()=>{rH.push([cp(R),rMsg]);rMsg=rStep(R,i);drawR()};
+$('rUndo').onclick=()=>{[R,rMsg]=rH.pop();drawR()};$('rReset').onclick=()=>rInit(R.m);
+for(const[a,b]of[['rC','rCv'],['rK','rKv']])$(a).oninput=()=>{$(b).textContent=$(a).value;rInit(R.m)};
+btns($('rModes'),RM,0,open);
+const bars=(M,tot,good,u)=>{const ks=[...M.keys()].sort((a,b)=>a-b),mx=Math.max(...M.values());return`<div class="bars">${ks.map(k=>`<b class="mono">count = ${k}</b><div><i class="${k===good?'ok':''}" style="width:${M.get(k)/mx*55}%"></i><span>${M.get(k).toLocaleString('en')} ${u}</span></div>`).join('')}</div>`};
+/* 一層一層往下走，相同狀態合併並累加走法數 */
+$('rAll').onclick=()=>{let L=new Map([[J(rNew(R.m,R.k,R.c0)),1]]);const F=new Map();let tot=0;
+  while(L.size){const N=new Map();for(const[key,n]of L){const s=JSON.parse(key);if(rEnd(s)){F.set(s.count,(F.get(s.count)||0)+n);tot+=n;continue}for(const i of[0,1])if(!rBlock(s,i)){const t=cp(s);rStep(t,i);if(rOp(t,i)==='LD'||!rOp(t,i))t.r[i]=null;const k=J(t);N.set(k,(N.get(k)||0)+n)}}L=N}
+  const g=F.get(R.c0)||0;
+  $('rOut').innerHTML=`<div class="say${g<tot?' bad':''}">${R.m===0?`每邊 3 × ${R.k} = ${3*R.k} 行，交錯方式共 C(${6*R.k}, ${3*R.k}) = `:'可能的執行順序共 '}<b>${tot.toLocaleString('en')} 種</b>，${g===tot?'<b>全部正確。</b>':`只有 <b>${g.toLocaleString('en')} 種</b>得到正確的 ${R.c0}。`}${R.m===3?'關中斷擋不住另一顆核心。':''}</div>`+bars(F,tot,R.c0,'種')};
+$('rMany').onclick=()=>{const F=new Map();for(let n=0;n<1000;n++){const s=rNew(R.m,R.k,R.c0);while(!rEnd(s)){let i=Math.random()<.5?0:1;if(rBlock(s,i))i=1-i;rStep(s,i)}F.set(s.count,(F.get(s.count)||0)+1)}
+  const g=F.get(R.c0)||0;$('rOut').innerHTML=`<div class="say${g<1000?' bad':''}">每一步都丟銅板決定換誰，跑 1000 次，<b>正確 ${g} 次</b>。${g<1000?'真實機器換手沒這麼頻繁，出錯機率低得多，所以更難發現。':''}</div>`+bars(F,1000,R.c0,'次')};
+R=rNew(0,1,5);open(0);
+
+/* ---------- railway ---------- */
+const RL=[
+ {n:'正常',t:'藍車在裡面，綠車在入口等。藍車離開後，綠車才進去。',f:[['in','w1'],['out','w1'],['out','in']]},
+ {n:'互斥被破壞',bad:1,t:'<b>兩列車同時進了單線區。</b>共用資料會被改到一半，也就是前面的競爭條件。',f:[['w0','w1'],['inL','inR']]},
+ {n:'沒有進展',bad:1,t:'<b>裡面沒人，綠車卻不能進。</b>號誌規定要輪流，而藍車停在其餘區，根本不打算再進來。',f:[['out','w1']]},
+ {n:'沒有有限等待',bad:1,t:'<b>藍車進進出出，綠車一直等。</b>單線區有在使用，所以有進展，但綠車可以永遠輪不到。',f:[['in','w1'],['out','w1'],['w0','w1'],['in','w1'],['out','w1'],['w0','w1'],['in','w1']]}];
+let rt=[];
+const PX={in:[210,125],inL:[172,125],inR:[248,125]},pos=(p,i)=>PX[p]||(p==='out'?[366,i?190:60]:[54,i?190:60]);
+const put=f=>f.forEach((p,i)=>{const[x,y]=pos(p,i);$('tr'+i).style.transform=`translate(${x}px,${y}px)`});
+function rail(i,go){rt.forEach(clearTimeout);rt=[];const m=RL[i];
+  const tk='M10 60H90L140 125H280L330 60H410M10 190H90L140 125M280 125L330 190H410';
+  $('rail').innerHTML=`<rect x="128" y="88" width="164" height="74" rx="8" fill="${i===1?'var(--stopbg)':'var(--soft)'}" stroke="var(--key)" stroke-width="3"/><path d="${tk}" fill="none" stroke="var(--dim)" stroke-width="12" stroke-dasharray="4 8" opacity=".5"/><path d="${tk}" fill="none" stroke="var(--dim)" stroke-width="3"/><text x="210" y="76" text-anchor="middle" font-size="18" fill="var(--key)">臨界區</text><text x="54" y="250" text-anchor="middle" font-size="17" fill="var(--dim)">進入區</text><text x="366" y="250" text-anchor="middle" font-size="17" fill="var(--dim)">其餘區</text>${[0,1].map(k=>`<g id="tr${k}" style="transition:transform .6s"><rect x="-34" y="-17" width="68" height="34" rx="8" fill="var(--t${k+1})"/><text y="6" text-anchor="middle" font-size="17" fill="var(--bg)">P${k}</text></g>`).join('')}`;
+  put(m.f[0]);if(go)m.f.slice(1).forEach((f,k)=>rt.push(setTimeout(()=>put(f),750*(k+1))));else if(i===0)put(m.f[0]);
+  $('railSay').innerHTML=m.t;$('railSay').className='say'+(m.bad?' bad':'')}
+btns($('railBtns'),RL.map(m=>m.n),0,i=>rail(i,1));rail(0);
+
+/* ---------- Peterson ---------- */
+const PM=[
+ {n:'Peterson',w:'先設 flag，再設 turn。寫入馬上被對方看到。',o:['R','SF','ST','W','CS','CF']},
+ {n:'只有 turn',w:'兩邊嚴格輪流。看看一邊不想進去時，另一邊怎麼辦。',o:['R','WT','CS','ST']},
+ {n:'只有 flag',w:'想進去就舉手，對方有舉手就等。沒有人負責禮讓。',o:['R','SF','WF','CS','CF']},
+ {n:'兩行對調',w:'先設 turn，再設 flag。也就是書上圖 6.4 的情況。',o:['R','ST','SF','W','CS','CF']},
+ {n:'有 store buffer',w:'程式沒有寫錯，但寫入先放在自己核心的 store buffer，晚一點才到記憶體。什麼時候送出去，由你決定。',o:['R','SF','ST','W','CS','CF'],b:1},
+ {n:'加上記憶體屏障',w:'同樣有 store buffer，但檢查對方之前，先等自己的寫入全部送到記憶體。',o:['R','SF','ST','FN','W','CS','CF'],b:1}];
+const tf=v=>v?'true':'false',pTxt=(o,i)=>{const j=1-i;return{R:'/* 其餘區 */',SF:`flag[${i}] = true;`,ST:`turn = ${j};`,W:`while (flag[${j}] && turn == ${j});`,WT:`while (turn == ${j});`,WF:`while (flag[${j}]);`,FN:'記憶體屏障;',CS:'/* 臨界區 */',CF:`flag[${i}] = false;`}[o]};
+const pNew=m=>({m,pc:[0,0],v:[0,0,0],b:[[],[]],ov:[0,0]}),op=(s,i)=>PM[s.m].o[s.pc[i]],inCS=(s,i)=>op(s,i)==='CS',both=s=>inCS(s,0)&&inCS(s,1),isW=o=>o[0]==='W';
+const rd=(s,i,x)=>{for(let k=s.b[i].length-1;k>=0;k--)if(s.b[i][k][0]===x)return s.b[i][k][1];return s.v[x]};
+const flush=(s,i)=>{const[x,v]=s.b[i].shift();s.v[x]=v;return[x,v]},vn=x=>x===2?'turn':`flag[${x}]`,vv=(x,v)=>x===2?v:tf(v);
+const wr=(s,i,x,v)=>{if(!PM[s.m].b){s.v[x]=v;return}if(s.b[i].length>=4)flush(s,i);s.b[i].push([x,v])};
+const wait=(s,i)=>{const o=op(s,i),j=1-i,f=rd(s,i,j),t=rd(s,i,2)===j;return o==='W'?!!(f&&t):o==='WT'?t:o==='WF'?!!f:false};
+function pStep(s,i){const o=op(s,i),j=1-i,n='P'+i,late=PM[s.m].b?'，先放進自己的 store buffer':'';let t='';
+  if(isW(o)){if(wait(s,i))return`${n} 檢查條件，還要等，繼續空轉。`;
+    const hid=PM[s.m].b&&o==='W'&&!rd(s,i,j)&&rd(s,j,j);
+    t=`${n} 進入臨界區：`+(o==='WT'||o==='W'&&rd(s,i,j)?`turn 是 ${rd(s,i,2)}，輪到它。`:`看到 flag[${j}] 是 false。`)+(hid?` <b>其實 P${j} 已經設成 true，只是還在 P${j} 的 store buffer 裡。</b>`:'');
+    if(isW(op(s,j)))s.ov[j]++;s.ov[i]=0}
+  else if(o==='R')t=`${n} 想進臨界區，開始執行進入區。`;
+  else if(o==='SF'){wr(s,i,i,1);t=`${n} 舉手：flag[${i}] = true${late}。`}
+  else if(o==='CF'){wr(s,i,i,0);t=`${n} 離開，把手放下：flag[${i}] = false${late}。`}
+  else if(o==='ST'){wr(s,i,2,j);t=(s.m===1?`${n} 離開，輪到 P${j}`:`${n} 禮讓`)+`：turn = ${j}${late}。`}
+  else if(o==='FN'){while(s.b[i].length)flush(s,i);t=`${n} 的寫入全部送到記憶體了，才可以往下走。`}
+  else t=`${n} 做完臨界區的工作，準備離開。`;
+  s.pc[i]=(s.pc[i]+1)%PM[s.m].o.length;return t}
+const pFl=(s,i)=>{const[x,v]=flush(s,i);return`P${i} 的 ${vn(x)} = ${vv(x,v)} 到達記憶體，對方現在看得到了。`};
+const doA=(s,a)=>a<2?pStep(s,a):pFl(s,a-2),canA=(s,a)=>a<2?!wait(s,a):s.b[a-2].length>0;
+let P,pH=[],pMsg='',pT=[];
+function drawP(){const M=PM[P.m],bad=both(P);
+  for(const i of[0,1]){const w=wait(P,i);
+    $('pL'+i).innerHTML=M.o.map((o,k)=>`<li class="${k<P.pc[i]?'did':k===P.pc[i]?(w||bad?'stuck':'now'):''}${o==='CS'?' cs':''}">${pTxt(o,i).replace(/&/g,'&amp;')}</li>`).join('');
+    $('pS'+i).textContent=w?'空轉中':`P${i} 執行一行`;$('pS'+i).disabled=w||bad;
+    $('pF'+i).hidden=!M.b;$('pF'+i).disabled=!P.b[i].length||bad}
+  $('pMem').innerHTML=(P.m===1?[2]:P.m===2?[0,1]:[0,1,2]).map(x=>`<div><small>${vn(x)}</small><b>${vv(x,P.v[x])}</b></div>`).join('');
+  $('pBuf').style.display=M.b?'':'none';$('pBuf').innerHTML=[0,1].map(i=>`<div style="--c:var(--t${i+1})"><b>P${i} 的 store buffer</b>${P.b[i].map(([x,v])=>`<code>${vn(x)} = ${vv(x,v)}</code>`).join('')||'<br>空的'}</div>`).join('');
+  let h=pMsg,c='';if(bad){h+=' <b>兩邊都在臨界區，互斥被破壞了。</b>';c='bad'}
+  else if(wait(P,0)&&wait(P,1)&&!P.b[0].length&&!P.b[1].length){h+=' <b>兩邊都在等對方，永遠出不來。</b>';c='bad'}
+  else for(const i of[0,1])if(P.m===1&&wait(P,i)&&op(P,1-i)==='R'){h+=` <b>臨界區是空的，P${i} 卻進不去</b>，要等 P${1-i} 也進去一次。P${1-i} 如果不想進去，就永遠等不到。`;c='warn'}
+  $('pSay').innerHTML=h;$('pSay').className='say '+c;$('pUndo').disabled=!pH.length}
+const pDo=a=>{pH.push([cp(P),pMsg]);pMsg=doA(P,a);drawP()};
+const pInit=(m,st)=>{pT.forEach(clearTimeout);pT=[];P=pNew(m);pH=[];pMsg='兩邊都在其餘區。選一邊執行。';for(const a of st||[]){pH.push([cp(P),pMsg]);pMsg=doA(P,a)}$('pOut').innerHTML='';drawP()};
+const P0S=[[0,0,0,1,1],[0,0,0,0],[0,0,1],[0,0,1,1],[0,0,0,1,1,1],[0,0,0,1,1,1]];
+const stopP=()=>{pT.forEach(clearTimeout);pT=[]};
+for(const i of[0,1]){$('pS'+i).onclick=()=>{stopP();pDo(i)};$('pF'+i).onclick=()=>{stopP();pDo(2+i)}}
+$('pUndo').onclick=()=>{stopP();[P,pMsg]=pH.pop();drawP()};$('pReset').onclick=()=>pInit(P.m);
+btns($('pModes'),PM.map(m=>m.n),0,i=>{pInit(i,P0S[i]);$('pWhat').textContent=PM[i].w});$('pWhat').textContent=PM[0].w;pInit(0,P0S[0]);
+/* 廣度優先走過所有狀態，所以第一個找到的反例就是最短的 */
+function explore(m,cap){const k0=s=>J([s.pc,s.v,s.b,s.ov]),s0=pNew(m),seen=new Map([[k0(s0),null]]),q=[s0],kinds=new Set(),res={me:null,pr:null,ov:0,ovp:null};
+  const path=k=>{const p=[];while(seen.get(k)){const[pk,a]=seen.get(k);p.unshift(a);k=pk}return p},memo=new Map();
+  /* 待在其餘區的人不動，其他人怎麼走都進不了臨界區嗎 */
+  const stuck=s=>{const k1=x=>J([x.pc,x.v,x.b]),z=k1(s);if(memo.has(z))return memo.get(z);const S=new Set([z]),Q=[s];let ok=false;while(Q.length&&!ok){const x=Q.pop();if(inCS(x,0)||inCS(x,1)){ok=true;break}for(let a=0;a<4;a++){if(a<2&&op(x,a)==='R'||!canA(x,a))continue;const y=cp(x);doA(y,a);const k=k1(y);if(!S.has(k)){S.add(k);Q.push(y)}}}memo.set(z,!ok);return!ok};
+  for(let h=0;h<q.length;h++){const s=q[h],k=k0(s);kinds.add(J([s.pc,s.v,s.b]));
+    if(both(s)){res.me=path(k);break}
+    const tr=[0,1].some(i=>{const o=op(s,i);return isW(o)});
+    if(!res.pr&&tr&&!inCS(s,0)&&!inCS(s,1)&&stuck(s))res.pr=path(k);
+    const o=Math.max(...s.ov);if(o>res.ov){res.ov=o;res.ovp=path(k)}
+    for(let a=0;a<4;a++){if(!canA(s,a))continue;const t=cp(s);doA(t,a);t.ov=t.ov.map(x=>Math.min(x,cap));const kk=k0(t);if(!seen.has(kk)){seen.set(kk,[k,a]);q.push(t)}}}
+  res.n=kinds.size;return res}
+let replay=[];
+const play=p=>{pInit(P.m);p.forEach((a,k)=>pT.push(setTimeout(()=>pDo(a),650*(k+1))))};
+$('pChk').onclick=()=>{stopP();const r=explore(P.m,4),b=(p,t)=>{replay.push(p);return` <button data-p="${replay.length-1}">${t}</button>`};replay=[];
+  const L=(n,ok,t)=>`<li><b>${n}</b><span><span class="${ok===null?'':ok?'y':'n'}">${ok===null?'':ok?'成立　':'不成立　'}</span>${t}</span></li>`;
+  $('pOut').innerHTML=`<div class="say${r.me||r.pr?' bad':''}">${r.me?`檢查到第 ${r.n} 種狀態就找到反例。`:`可能的狀態共 ${r.n} 種，全部檢查過。`}</div><ul class="chk">`+
+  (r.me?L('互斥',false,`最短 ${r.me.length} 步就兩邊都進去。`+b(r.me,'重播反例'))+L('進展、有限等待',null,'互斥已經不成立，不再往下檢查。'):
+  L('互斥',true,'沒有任何狀態是兩邊都在裡面。')+L('進展',!r.pr,r.pr?(P.m===1?'有人等的時候，不想進去的人也能擋住它。':'兩邊可以同時卡住，誰都進不去。')+b(r.pr,'重播反例'):'裡面沒人時，想進去的人一定有辦法進去。')+
+  L('有限等待',r.ov<4,`在迴圈裡等的時候，最多被插隊 ${r.ov} 次。`+(r.pr?'次數有上限，但沒有進展，還是可能永遠等下去。':'')))+'</ul>'};
+$('pOut').onclick=e=>{const b=e.target.closest('button');if(!b)return;const o=$('pOut').innerHTML,p=replay[+b.dataset.p];play(p);$('pOut').innerHTML=o};
+
+/* ---------- message passing ---------- */
+let sw=[0,0];
+function drawM(){const A=sw[0]?['RX','RF']:['RF','RX'],B=sw[1]?['WF','WX']:['WX','WF'],nm={RF:'讀到 flag 為 true',RX:'讀 x',WX:'x = 100',WF:'flag = true'},out=[];
+  (function go(i,j,f,x,got,tr){if(i===2&&j===2)return out.push([tr,got]);if(i<2){if(A[i]==='RF'){if(f)go(i+1,j,f,x,got,[...tr,A[i]])}else go(i+1,j,f,x,x,[...tr,A[i]])}if(j<2)go(i,j+1,B[j]==='WF'?1:f,B[j]==='WX'?100:x,got,[...tr,B[j]])})(0,0,0,0,null,[]);
+  $('mpT').innerHTML=out.map(([t,g])=>`<tr><td>${t.map(o=>`<span style="color:var(--t${o[0]==='R'?1:2});font-weight:700">${nm[o]}</span>`).join(' → ')}</td><td class="mono"><b style="color:${g?'inherit':'var(--stop)'}">${g}</b></td></tr>`).join('');
+  const z=out.filter(o=>!o[1]).length;$('mpSay').className='say'+(z?' bad':'');
+  $('mpSay').innerHTML=`<b>${out.length} 種順序，${z?`${z} 種印出 0。`:'印出的都是 100。'}</b><br>`+(sw[0]&&sw[1]?'兩邊都對調，出錯的機會更多。':sw[0]?'執行緒 2 沒有對調也會錯：執行緒 1 提早讀了 x，拿到的是舊值。':sw[1]?'flag 先變成 true，執行緒 1 就以為 x 已經準備好了。':'兩邊都照順序時，看到 flag 是 true，就保證看得到 x = 100。');
+  [1,2].forEach(i=>$('m'+i).setAttribute('aria-pressed',!!sw[i-1]))}
+$('m1').onclick=()=>{sw[0]^=1;drawM()};$('m2').onclick=()=>{sw[1]^=1;drawM()};sw=[0,1];drawM();
+
+/* ---------- C programs ---------- */
+const G='$ gcc -Wall -Wextra -Wno-unused-parameter \\\n      -pthread ';
+const C=[
+{f:'race.c',tab:'競爭條件',html:"#include &lt;pthread.h&gt;\n#include &lt;stdio.h&gt;\n#include &lt;stdlib.h&gt;\n\n<b>static<\/b> <b>long<\/b> n = 1000000;\n<b>static<\/b> <b>int<\/b> count = 5;              <i>/* 兩條執行緒共用 */<\/i>\n\n<b>static<\/b> <b>void<\/b> *producer(<b>void<\/b> *arg)\n{\n    <b>for<\/b> (<b>long<\/b> i = 0; i &lt; n; i++)\n        count++;                   <i>/* 讀、加一、寫回：三個動作 */<\/i>\n    <b>return<\/b> <b>NULL<\/b>;\n}\n\n<b>static<\/b> <b>void<\/b> *consumer(<b>void<\/b> *arg)\n{\n    <b>for<\/b> (<b>long<\/b> i = 0; i &lt; n; i++)\n        count--;\n    <b>return<\/b> <b>NULL<\/b>;\n}\n\n<b>int<\/b> main(<b>int<\/b> argc, <b>char<\/b> *argv[])\n{\n    pthread_t p, c;\n\n    <b>if<\/b> (argc &gt; 1)\n        n = atol(argv[1]);\n    pthread_create(&amp;p, <b>NULL<\/b>, producer, <b>NULL<\/b>);\n    pthread_create(&amp;c, <b>NULL<\/b>, consumer, <b>NULL<\/b>);\n    pthread_join(p, <b>NULL<\/b>);\n    pthread_join(c, <b>NULL<\/b>);\n    printf(\"n=%ld count=%d (should be 5)\\n\", n, count);\n    <b>return<\/b> 0;\n}",what:'對應原文書 §6.1 的 count 例子。兩邊次數相同，正確答案永遠是 5。',run:G+'race.c -o race\n$ ./race              # 連跑三次\nn=1000000 count=-673773 (should be 5)\nn=1000000 count=474281 (should be 5)\nn=1000000 count=-327749 (should be 5)\n$ ./race 100          # 也連跑三次\nn=100 count=5 (should be 5)\nn=100 count=5 (should be 5)\nn=100 count=5 (should be 5)',notes:[['static int count = 5;','寫在函式外面的變數，所有執行緒看到的是同一份。寫在函式裡的區域變數則各有一份。<code>static</code> 讓它只在這個檔案裡看得到。'],['int main(int argc, char *argv[])','<code>argc</code> 是參數個數，<code>argv[1]</code> 是第一個參數，型別是字串。'],['n = atol(argv[1]);','把字串轉成 <code>long</code>。'],['%ld','印 <code>long</code> 用 <code>%ld</code>，印 <code>int</code> 用 <code>%d</code>。用錯時 <code>-Wall</code> 會警告。'],['volatile 有用嗎','沒有。它只要求編譯器每次都真的讀寫記憶體，三個動作還是三個動作。']]},
+{f:'storebuf.c',tab:'看見重排',html:"#include &lt;pthread.h&gt;\n#include &lt;stdatomic.h&gt;\n#include &lt;stdio.h&gt;\n\n#define ROUNDS 1000000\n\n<b>static<\/b> _Alignas(64) atomic_int x;  <i>/* 各占一條快取線 */<\/i>\n<b>static<\/b> _Alignas(64) atomic_int y;\n<b>static<\/b> _Alignas(64) atomic_int arrived;\n<b>static<\/b> <b>int<\/b> r0, r1;\n\n<b>static<\/b> <b>void<\/b> meet(<b>int<\/b> target)       <i>/* 等兩條都到齊再走 */<\/i>\n{\n    atomic_fetch_add(&amp;arrived, 1);\n    <b>while<\/b> (atomic_load(&amp;arrived) &lt; target)\n        ;\n}\n\n<b>static<\/b> <b>int<\/b> store_then_load(atomic_int *mine, atomic_int *other)\n{\n    atomic_store_explicit(mine, 1, memory_order_relaxed);\n#ifdef FENCE\n    atomic_thread_fence(memory_order_seq_cst);\n#endif\n    <b>return<\/b> atomic_load_explicit(other, memory_order_relaxed);\n}\n\n<b>static<\/b> <b>void<\/b> *second(<b>void<\/b> *arg)\n{\n    <b>for<\/b> (<b>int<\/b> i = 0; i &lt; ROUNDS; i++) {\n        meet(4 * i + 2);\n        r1 = store_then_load(&amp;y, &amp;x);\n        meet(4 * i + 4);\n    }\n    <b>return<\/b> <b>NULL<\/b>;\n}\n\n<b>int<\/b> main(<b>void<\/b>)\n{\n    pthread_t t;\n    <b>int<\/b> both_zero = 0;\n\n    pthread_create(&amp;t, <b>NULL<\/b>, second, <b>NULL<\/b>);\n    <b>for<\/b> (<b>int<\/b> i = 0; i &lt; ROUNDS; i++) {\n        atomic_store(&amp;x, 0);\n        atomic_store(&amp;y, 0);\n        meet(4 * i + 2);\n        r0 = store_then_load(&amp;x, &amp;y);\n        meet(4 * i + 4);\n        <b>if<\/b> (r0 == 0 &amp;&amp; r1 == 0)\n            both_zero++;\n    }\n    pthread_join(t, <b>NULL<\/b>);\n    printf(\"r0=0 and r1=0: %d / %d\\n\", both_zero, ROUNDS);\n    <b>return<\/b> 0;\n}",what:'兩邊都「先寫自己的，再讀對方的」。照順序想，至少有一邊會讀到 1。<b>兩邊都讀到 0</b>，就表示讀取跑到寫入前面了。這正是 Peterson 進入區的形狀。',run:G+'-O2 storebuf.c -o sb\n$ ./sb                # 連跑三次\nr0=0 and r1=0: 19422 / 1000000\nr0=0 and r1=0: 104556 / 1000000\nr0=0 and r1=0: 68313 / 1000000\n\n# 中間加上記憶體屏障\n'+G+'-O2 -DFENCE storebuf.c -o sbf\n$ ./sbf               # 三次都一樣\nr0=0 and r1=0: 0 / 1000000',notes:[['atomic_int x;','來自 <code>&lt;stdatomic.h&gt;</code>。多條執行緒可以同時讀寫它，不算未定義行為。普通的 <code>int</code> 沒有這個保證。'],['memory_order_relaxed','只保證這一次讀寫是完整的，不保證和其他讀寫的先後。'],['atomic_thread_fence(memory_order_seq_cst)','完整的記憶體屏障：前面的寫入要先讓大家看到，才能做後面的讀取。'],['#ifdef FENCE','編譯時加 <code>-DFENCE</code>，這一段才會被編進去。同一份程式可以編出兩種版本。'],['_Alignas(64)','讓變數從 64 的倍數位址開始，<code>x</code> 和 <code>y</code> 就不會落在同一條快取線。'],['atomic_int *mine','指向 atomic 變數的指標。傳位址進去，函式才能改到原本那一個。']]},
+{f:'peterson.c',tab:'Peterson',html:"#include &lt;pthread.h&gt;\n#include &lt;stdatomic.h&gt;\n#include &lt;stdio.h&gt;\n\n#define N 5000000\n\n<b>static<\/b> atomic_int flag[2];\n<b>static<\/b> atomic_int turn;\n<b>static<\/b> atomic_int inside;          <i>/* 現在有幾條在臨界區 */<\/i>\n<b>static<\/b> <b>int<\/b> count;                  <i>/* 由臨界區保護 */<\/i>\n<b>static<\/b> <b>int<\/b> broken[2];              <i>/* 各自發現幾次「不只我一個」 */<\/i>\n\n<b>static<\/b> <b>void<\/b> enter(<b>int<\/b> i)\n{\n    <b>int<\/b> j = 1 - i;\n\n    atomic_store_explicit(&amp;flag[i], 1, memory_order_relaxed);\n    atomic_store_explicit(&amp;turn, j, memory_order_relaxed);\n#ifdef FENCE\n    atomic_thread_fence(memory_order_seq_cst);\n#endif\n    <b>while<\/b> (atomic_load_explicit(&amp;flag[j], memory_order_acquire) &amp;&amp;\n           atomic_load_explicit(&amp;turn, memory_order_acquire) == j)\n        ;                          <i>/* 空轉 */<\/i>\n}\n\n<b>static<\/b> <b>void<\/b> leave(<b>int<\/b> i)\n{\n    atomic_store_explicit(&amp;flag[i], 0, memory_order_release);\n}\n\n<b>static<\/b> <b>void<\/b> *work(<b>void<\/b> *arg)\n{\n    <b>int<\/b> i = *(<b>int<\/b> *)arg;\n\n    <b>for<\/b> (<b>int<\/b> k = 0; k &lt; N; k++) {\n        enter(i);\n        <b>if<\/b> (atomic_fetch_add_explicit(&amp;inside, 1, memory_order_relaxed) != 0)\n            broken[i]++;\n        count++;\n        atomic_fetch_sub_explicit(&amp;inside, 1, memory_order_relaxed);\n        leave(i);\n    }\n    <b>return<\/b> <b>NULL<\/b>;\n}\n\n<b>int<\/b> main(<b>void<\/b>)\n{\n    pthread_t t[2];\n    <b>int<\/b> id[2] = { 0, 1 };\n\n    <b>for<\/b> (<b>int<\/b> i = 0; i &lt; 2; i++)\n        pthread_create(&amp;t[i], <b>NULL<\/b>, work, &amp;id[i]);\n    <b>for<\/b> (<b>int<\/b> i = 0; i &lt; 2; i++)\n        pthread_join(t[i], <b>NULL<\/b>);\n    printf(\"count=%d (should be %d), both inside: %d times\\n\",\n           count, 2 * N, broken[0] + broken[1]);\n    <b>return<\/b> 0;\n}",what:'演算法和書上圖 6.3 一模一樣。沒有屏障時，x86 上就會失敗。<b>注意第二次：count 正確，但兩邊同時進去過 16 次。</b>只看結果會漏掉。',run:G+'-O2 peterson.c -o pet\n$ ./pet               # 連跑三次\ncount=9999998 (should be 10000000), both inside: 23 times\ncount=10000000 (should be 10000000), both inside: 16 times\ncount=9999998 (should be 10000000), both inside: 18 times\n\n# 加上記憶體屏障\n'+G+'-O2 -DFENCE peterson.c -o petf\n$ ./petf              # 三次都一樣\ncount=10000000 (should be 10000000), both inside: 0 times',notes:[['int i = *(int *)arg;','先把 <code>void *</code> 轉成 <code>int *</code>，再用 <code>*</code> 取出它指到的值。'],['&amp;id[i]','每條執行緒拿到不同元素的位址。如果都傳 <code>&amp;i</code>，迴圈一改 i，大家讀到的就不對了，這也是競爭條件。'],['atomic_fetch_add_explicit(&amp;inside, 1, ...) != 0','加一，並回傳<b>加之前</b>的值。不是 0 就表示裡面已經有人。'],['memory_order_acquire / release','成對使用：看到對方 release 寫的值，就看得到它在那之前改的 <code>count</code>。但它不管「先寫、後讀」的順序。'],['while (...)\n    ;','單獨一個分號是空的迴圈內容，代表原地空轉。']]}];
+const showC=i=>{const c=C[i];$('cName').textContent=c.f;$('cCode').innerHTML=c.html;$('cCode').scrollTop=0;$('cWhat').innerHTML=c.what;$('cRun').textContent=c.run;$('cNotes').innerHTML=c.notes.map(([a,b])=>`<dt>${a}</dt><dd>${b}</dd>`).join('')};
+btns($('cTabs'),C.map(c=>c.tab),0,showC);showC(0);
+const copy=(b,src)=>b.onclick=async()=>{const o='複製程式碼';try{await navigator.clipboard.writeText(src.textContent);b.textContent='已複製'}catch{getSelection().selectAllChildren(src);b.textContent='已選取，請按 Ctrl+C'}setTimeout(()=>b.textContent=o,1800)};copy($('cCopy'),$('cCode'));copy($('aCopy'),$('aCode'));
+
+const gh=f=>`<a href="https://github.com/torvalds/linux/blob/v6.6/${f}"><code>${f}</code></a>`;
+$('kTab').innerHTML=[
+['檔案清單的競爭','書上舉的另一個例子。<code>alloc_fd()</code> 找空的檔案描述子並標成使用中，全程拿著 <code>files-&gt;file_lock</code>','fs/file.c'],
+['只關自己的中斷','<code>native_irq_disable()</code> 就是 <code>cli</code>','arch/x86/include/asm/irqflags.h'],
+['核心能否被搶占','編譯時選 <code>PREEMPT_NONE</code>、<code>PREEMPT_VOLUNTARY</code> 或 <code>PREEMPT</code>；有 <code>PREEMPT_DYNAMIC</code> 時，可以在開機參數用 <code>preempt=</code> 改','kernel/Kconfig.preempt'],
+['從中斷返回時搶占','<code>preempt_schedule_irq()</code> 在這裡換掉還在核心模式的行程','kernel/sched/core.c'],
+['不讓編譯器亂改讀寫','<code>READ_ONCE()</code>、<code>WRITE_ONCE()</code> 強迫真的讀寫一次。它們不是記憶體屏障，也不會讓 <code>++</code> 變成一個動作','include/asm-generic/rwonce.h'],
+['先寫後讀的屏障','x86 的 <code>__smp_mb()</code> 用一個帶 <code>lock</code> 的加法，arm64 用 <code>dmb ish</code>','arch/x86/include/asm/barrier.h'],
+['storebuf.c 的核心版','核心記憶體模型的小測試。沒有屏障時標示 Sometimes，加上 <code>smp_mb()</code> 的版本標示 Never','tools/memory-model/litmus-tests/SB+poonceonces.litmus'],
+['自動找出競爭','KCSAN：抽樣監看記憶體位址，發現兩邊沒有同步就存取同一處，就印出警告','kernel/kcsan/core.c'],
+['只用讀寫做互斥','<code>vlock_trylock()</code>，給還沒有快取一致性的 CPU 用','arch/arm/common/vlock.S'],
+['vlock 的說明','虛擬碼，以及不保證公平的原因','Documentation/arch/arm/vlocks.rst']].map(r=>`<tr><td><b>${r[0]}</b></td><td>${r[1]}</td><td>${gh(r[2])}</td></tr>`).join('');
+document.querySelectorAll('.stack').forEach(lab);
+
+/* ---------- quiz ---------- */
+const Q=[
+['count 是 5。生產者讀到 5 之後被換掉，消費者把 <code>count--</code> 整個做完，接著生產者繼續做完。count 最後是多少？',['4','5','6'],2,'消費者寫回 4，但生產者手上還是舊的 5，加一後寫回 6，消費者那次更新就不見了。'],
+['count 從 0 開始，兩條執行緒各做一百萬次 <code>count++</code>。下列哪個結果有可能出現？',['2','0','2000001'],0,'甲讀到 0 後停住，乙做到只剩最後一次，甲才寫回 1；乙讀到 1 後停住，甲把剩下的全做完，乙最後寫回 2。每次寫回至少是 1，所以不會是 0，也不會超過兩百萬。'],
+['race.c 用 <code>-O2</code> 編譯後，連跑三次都得到 5。可以下什麼結論？',['編譯器幫忙修好了競爭','只是出錯的空隙變小，競爭還在','最佳化會自動加鎖'],1,'迴圈被合成一次加法，兩邊撞在一起的機會小很多。但兩顆核心仍然可能同時讀到舊值。'],
+['只用 <code>turn</code> 輪流。P0 進出過一次，之後再也不想進去。P1 進出一次後又想進去，會怎樣？',['直接進去','等 P0 一下就好','永遠等下去'],2,'P1 離開時把 turn 設成 0，只有 P0 再進去一次才會設回 1。P0 待在其餘區卻擋住別人，違反進展。'],
+['Peterson 裡，P0 做完 <code>flag[0]=true; turn=1</code>，接著 P1 做完 <code>flag[1]=true; turn=0</code>。誰先進臨界區？',['P0','P1','兩邊都要等'],0,'turn 最後是 0，P0 等待的條件 <code>turn == 1</code> 不成立，所以 P0 進去。後寫 turn 的人把機會讓給了對方。'],
+['把 Peterson 的前兩行對調：先設 turn，再設 flag。會發生什麼？',['還是正確，兩行沒有相依性','兩邊可能同時進入臨界區','兩邊可能互相等到永遠'],1,'P0 設 turn = 1 後停住。P1 設 turn = 0、舉手，看到 P0 還沒舉手就進去了。P0 再舉手，turn 是 0，也進去。'],
+['CPU 0 先關中斷再改共用變數，CPU 1 也先關中斷再改同一個變數。結果會怎樣？',['還是可能出錯','安全，中斷都關了','CPU 1 會停下來等 CPU 0'],0,'關中斷只防止自己這顆 CPU 被打斷，擋不住另一顆同時讀寫記憶體。'],
+['peterson.c 沒加屏障，跑完 count 剛好是 10000000，但 both inside 是 16 次。該怎麼判斷？',['結果正確，可以用','程式的計數方法有錯','互斥已經被破壞，只是這次沒有更新被蓋掉'],2,'同時進去不一定會撞在同一個讀寫空隙。結果正確不代表互斥成立。'],
+['用 <code>taskset -c 0</code> 把 race.c 綁在一顆 CPU 上，每邊跑一億次。結果會怎樣？',['一定是 5，因為沒有同時執行','仍然可能錯，因為會在三個動作中間被換掉','會死結'],1,'只要在讀和寫回之間被搶占，另一條執行緒的更新就會被蓋掉。實際跑出來是 -1341156 這類數字。'],
+['在 x86 上，是哪一種重排讓 Peterson 失效？',['先寫、後讀','先寫、後寫','先讀、後讀'],0,'寫入還在 store buffer 裡，讀取就先完成了。兩邊都看不到對方舉手，於是都進去。']];
+const QK='os-ch6-race-quiz';let ans={};try{ans=JSON.parse(localStorage.getItem(QK)||'{}')||{}}catch{}
+function drawQ(){$('qList').innerHTML=Q.map(([q,o,c,w],i)=>{const a=ans[i];return`<li><p>${i+1}. ${q}</p>${o.map((t,k)=>`<button data-q="${i}" data-k="${k}" ${a===undefined?'':'disabled'} class="${a===undefined?'':k===c?'ok':k===a?'no':''}">${t}</button>`).join('')}${a===undefined?'':`<div class="say" style="margin:0"><b>${a===c?'答對了。':'再想想。'}</b>${w}</div>`}</li>`}).join('');const n=Object.keys(ans).length,r=Q.filter((q,i)=>ans[i]===q[2]).length;$('qScore').textContent=n?`已答 ${n} / ${Q.length} 題，答對 ${r} 題`:`共 ${Q.length} 題`;try{localStorage.setItem(QK,J(ans))}catch{}}
+$('qList').onclick=e=>{const b=e.target.closest('button');if(!b)return;ans[b.dataset.q]=+b.dataset.k;drawQ()};$('qReset').onclick=()=>{ans={};drawQ()};drawQ();
+}
+</script>
+</body>
+</html>

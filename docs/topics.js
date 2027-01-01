@@ -3,7 +3,7 @@
 const TOPICS = [
   { group: '同步', topics: [
     { slug: 'ch08-deadlock', title: '死結', ref: '第 8 章', done: true },
-    { slug: 'ch06-race', title: '競爭條件與臨界區、Peterson', ref: '§6.1–6.3' },
+    { slug: 'ch06-race', title: '競爭條件與臨界區、Peterson', ref: '§6.1–6.3', done: true },
     { slug: 'ch06-atomic', title: '硬體支援：記憶體屏障、test-and-set、CAS', ref: '§6.4' },
     { slug: 'ch06-spinlock', title: '自己寫 spinlock：TAS → TTAS → ticket lock，對照核心 qspinlock', ref: '§6.5' },
     { slug: 'ch06-semaphore', title: '號誌與監督程式', ref: '§6.6–6.7' },

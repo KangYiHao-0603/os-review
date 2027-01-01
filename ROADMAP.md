@@ -5,7 +5,7 @@
 - [x] 死結 `ch08-deadlock`：第 8 章，PDF 415–452
 
 ## 同步
-- [ ] 競爭條件與臨界區、Peterson `ch06-race`：§6.1–6.3，PDF 332–339
+- [x] 競爭條件與臨界區、Peterson `ch06-race`：§6.1–6.3，PDF 332–339（2027-01-01）
 - [ ] 硬體支援：記憶體屏障、test-and-set、CAS `ch06-atomic`：§6.4，PDF 340–345
 - [ ] 自己寫 spinlock：TAS → TTAS → ticket lock，對照核心 qspinlock `ch06-spinlock`：§6.5，PDF 345–347
 - [ ] 號誌與監督程式 `ch06-semaphore`：§6.6–6.7，PDF 347–357
