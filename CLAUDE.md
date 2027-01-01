@@ -13,7 +13,7 @@
 - `docs/<slug>/index.html`：每個主題一頁。**`docs/ch08-deadlock/` 是品質與風格的範本，做新頁前先讀它。**
 - `examples/<slug>/`：該主題的 C 程式，與頁面上顯示的內容必須一致。
 - `textbook/osc10.pdf`：課本，只在本機。
-- `tools/check.py`：版面與錯誤檢查。
+- `tools/check.py`：版面與錯誤檢查。`tools/pdf_pages.py`：把課本指定頁轉成圖片和文字。
 
 ## 每頁的固定結構
 1. **開場就是可操作的模擬器**，一打開就停在有意思的中間狀態，不是從空白開始。
